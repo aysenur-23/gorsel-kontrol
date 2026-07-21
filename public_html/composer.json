@@ -1,0 +1,21 @@
+{
+  "name": "voltekno/review-ui-php",
+  "description": "Voltekno İnceleme UI — PHP (public_html) sürümü",
+  "require": {
+    "php": ">=8.1",
+    "phpoffice/phpspreadsheet": "^2.0",
+    "google/apiclient": "^2.15"
+  },
+  "scripts": {
+    "pre-autoload-dump": "Google\\Task\\Composer::cleanup"
+  },
+  "extra": {
+    "google/apiclient-services": ["Drive"]
+  },
+  "config": {
+    "optimize-autoloader": true,
+    "platform": {
+      "php": "8.1.0"
+    }
+  }
+}

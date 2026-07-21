@@ -1,0 +1,49 @@
+# Voltekno İnceleme UI — PHP (public_html) sürümü
+# Apache yapılandırması: /api/* yönlendirmesi + güvenlik.
+
+Options -Indexes
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Gizli/veri klasörlerine DOĞRUDAN web erişimini kes (403).
+    # (Uygulama bu dosyalara PHP üzerinden erişir; tarayıcı erişemez.)
+    RewriteRule ^(data|lib|uploads|exports|vendor)(/|$) - [F,L]
+
+    # Tüm /api/* isteklerini tek ön denetleyiciye ver.
+    RewriteRule ^api/ api/router.php [L,QSA]
+</IfModule>
+
+# Hassas dosya uzantıları → erişim yok
+<FilesMatch "\.(env|lock|md|log|json|xlsx|xlsm|corrupt|ini|bak|tmp|py)$">
+    Require all denied
+</FilesMatch>
+
+# Nokta ile başlayanlar (.env, .htaccess ...)
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# PHP için yükleme/istek boyutu (dosya ile görsel ekleme)
+<IfModule mod_php.c>
+    php_value upload_max_filesize 20M
+    php_value post_max_size 24M
+    php_value memory_limit 512M
+    php_value max_execution_time 120
+</IfModule>
+
+# --- Hız: sıkıştırma (statik HTML/JS/CSS; API JSON'ı PHP kendi gzip'liyor) ---
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript application/json
+</IfModule>
+
+# --- Hız: tarayıcı önbelleği ---
+<IfModule mod_expires.c>
+    ExpiresActive On
+    # Görsel proxy yanıtları (PHP zaten Cache-Control veriyor; ek güvence)
+    ExpiresByType image/jpeg "access plus 7 days"
+    ExpiresByType image/png  "access plus 7 days"
+    ExpiresByType text/css   "access plus 1 day"
+    ExpiresByType application/javascript "access plus 1 day"
+</IfModule>

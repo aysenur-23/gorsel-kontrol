@@ -1,0 +1,1493 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Voltekno Görsel Teyit</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: -apple-system, system-ui, "Segoe UI", sans-serif;
+       background: #15171a; color: #e6e6e6; margin: 0; font-size: 14px; }
+
+/* Sticky bar */
+.bar { position: sticky; top: 0; z-index: 50;
+       background: #1f2229; padding: 12px 20px;
+       border-bottom: 1px solid #2a2f37;
+       display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bar h1 { margin: 0; font-size: 16px; font-weight: 600; }
+.stat { padding: 4px 10px; border-radius: 4px; font-size: 12px; background: #2a3140; color: #8eb8ff; }
+.stat.ok { background: #1e3a24; color: #8eff9b; }
+.stat.no { background: #3a1e1e; color: #ff8e8e; }
+.stat.warn { background: #3a3a1e; color: #ffd88e; }
+
+.bar select, .bar input {
+  background: #2a2f37; color: #e6e6e6;
+  border: 1px solid #3a3f47; padding: 6px 12px;
+  border-radius: 4px; font-size: 13px;
+}
+.bar input { width: 240px; }
+
+/* Grid */
+.grid { padding: 16px 20px;
+        display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+
+.card { background: #1f2229; border-radius: 8px; padding: 12px;
+        border-left: 4px solid #4a5260; transition: border-color 0.15s; position: relative; }
+.card[data-state="hasimg"]    { border-left-color: #4caf50; }
+.card[data-state="noimg"]     { border-left-color: #555; }
+.card[data-state="issue"]     { border-left-color: #ff5252; }
+.card[data-state="recent"]    { border-left-color: #8eb8ff; }
+.card[data-approved="true"]   { border-left-color: #00e676 !important; border-left-width: 6px; background: #1f2a23; }
+.card[data-approved="true"] .approve-btn { background: #1e3a24; color: #00e676; border-color: #00e676; }
+.card[data-approved="true"] .approve-badge { display: inline-block; }
+.approve-badge { display: none; font-size: 10px; padding: 2px 6px; border-radius: 3px;
+                 background: #1e3a24; color: #00e676; font-weight: 600; margin-left: 6px; }
+
+.head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #8a929c; }
+.head .gid { color: #8eb8ff; font-family: 'Consolas', monospace; }
+.head .marka { color: #ffb88e; font-weight: 500; }
+.title { font-weight: 600; margin: 6px 0 4px; font-size: 14px; line-height: 1.3; }
+.variant { font-size: 11px; color: #cde; background: #181a1f; padding: 4px 7px;
+           border-radius: 4px; margin-bottom: 8px; font-family: 'Consolas', monospace; }
+
+/* Multi-image grid — hizalı, eşit tile'lar */
+.imgs { display: grid; gap: 6px; margin-bottom: 10px; }
+.imgs.n-1 { grid-template-columns: 1fr; }
+.imgs.n-2 { grid-template-columns: 1fr 1fr; }
+.imgs.n-3 { grid-template-columns: repeat(3, 1fr); }   /* 3 görsel tek sıra */
+.imgs.n-4 { grid-template-columns: 1fr 1fr; }          /* 2×2 */
+.imgs.n-many { grid-template-columns: repeat(3, 1fr); }
+
+.img-tile { background: white; border-radius: 6px; height: 150px;
+            display: flex; align-items: center; justify-content: center;
+            overflow: hidden; position: relative; }
+.imgs.n-1 .img-tile { height: 200px; }
+/* Çok görselde daha küçük ve eşit yükseklik → satırlar hizalı */
+.imgs.n-3 .img-tile, .imgs.n-many .img-tile { height: 115px; }
+.img-tile img { width: 100%; height: 100%; object-fit: contain;
+                padding: 8px; cursor: zoom-in; }
+.img-tile .controls { position: absolute; top: 4px; right: 4px;
+                      display: flex; gap: 3px; opacity: 0; transition: opacity 0.15s; }
+.img-tile:hover .controls { opacity: 1; }
+.img-tile .ctl { background: rgba(0,0,0,0.75); color: #cde;
+                 width: 22px; height: 22px; border-radius: 50%; border: 0;
+                 cursor: pointer; font-size: 12px;
+                 display: flex; align-items: center; justify-content: center; }
+.img-tile .ctl:hover { background: rgba(40,40,40,0.95); color: white; }
+.img-tile .ctl.del { color: #ff8e8e; }
+.img-tile .ctl.del:hover { background: #f44336; color: white; }
+.img-tile .ctl:disabled { opacity: 0.35; cursor: not-allowed; }
+
+.img-tile .idx { position: absolute; top: 4px; left: 4px;
+                 background: rgba(0,0,0,0.7); color: #8eb8ff;
+                 font-size: 10px; padding: 1px 5px; border-radius: 3px;
+                 font-family: 'Consolas', monospace; font-weight: 600;
+                 opacity: 0; transition: opacity 0.15s; }
+.img-tile:hover .idx { opacity: 1; }
+.img-tile.first .idx { background: #1e3a24; color: #8eff9b; opacity: 1; }
+
+.img-tile .verdict-tag { position: absolute; bottom: 4px; left: 4px;
+                         font-size: 9px; padding: 1px 5px; border-radius: 2px;
+                         font-weight: 600; }
+
+.no-img { background: #2a2f37; color: #6a727c; font-size: 12px;
+          padding: 30px; text-align: center; border-radius: 6px; margin-bottom: 10px; }
+
+/* Add image control */
+.add-row { display: flex; gap: 6px; margin-top: 8px; }
+.add-row input { flex: 1; padding: 6px 8px; background: #181a1f; color: #cde;
+                 border: 1px solid #3a3f47; border-radius: 4px; font-size: 12px; }
+.add-row button, .add-row label {
+  padding: 6px 10px; background: #2a3140; color: #8eb8ff;
+  border: 1px solid #3a3f47; border-radius: 4px; font-size: 12px;
+  cursor: pointer; white-space: nowrap;
+}
+.add-row button:hover, .add-row label:hover { background: #3a4150; color: #b8d4ff; }
+.add-row input[type=file] { display: none; }
+
+/* Approve button */
+.approve-btn { width: 100%; padding: 8px; margin-top: 8px; font-size: 13px;
+               background: #2a2f37; color: #cde; border: 1px solid #3a3f47;
+               border-radius: 4px; cursor: pointer; font-weight: 600; }
+.approve-btn:hover { background: #1e3a24; color: #00e676; border-color: #00e676; }
+
+/* Action banner */
+.action-log { font-size: 11px; margin-top: 8px; padding: 5px 8px;
+              border-radius: 4px; background: #181a1f; color: #8a929c;
+              display: flex; align-items: center; gap: 6px; }
+.action-log .dot { width: 6px; height: 6px; border-radius: 50%; background: #4caf50; }
+.action-log.delete .dot { background: #f44336; }
+.action-log.add_url .dot, .action-log.add_file .dot { background: #4caf50; }
+.action-log time { color: #6a727c; font-family: 'Consolas', monospace; }
+
+/* Toast */
+.toast { position: fixed; bottom: 24px; right: 24px; z-index: 200;
+         background: #2a2f37; color: #e6e6e6; padding: 10px 16px; border-radius: 6px;
+         border-left: 4px solid #4caf50; font-size: 13px; max-width: 360px;
+         box-shadow: 0 4px 24px rgba(0,0,0,0.4); }
+.toast.error { border-left-color: #f44336; color: #ff8e8e; }
+.toast.fade { opacity: 0; transform: translateY(10px); transition: all 0.4s; }
+
+/* Lightbox */
+.lb { position: fixed; inset: 0; background: rgba(0,0,0,0.92);
+      display: none; align-items: center; justify-content: center;
+      z-index: 100; cursor: zoom-out; }
+.lb.open { display: flex; }
+.lb img { max-width: 96vw; max-height: 96vh; }
+
+.empty-msg { color: #6a727c; padding: 40px; text-align: center; }
+.load-more-wrap { display: flex; justify-content: center; padding: 4px 0 18px; }
+.load-more-wrap .btn { min-width: 220px; min-height: 40px; }
+
+/* Gemini verdict badge */
+.verdict-CORRECT, .verdict-PRODUCT      { background: #1e3a24; color: #8eff9b; }
+.verdict-PARTIAL, .verdict-BENZER_MODEL { background: #3a3a1e; color: #ffd88e; }
+.verdict-MISMATCH, .verdict-WRONG_PRODUCT,
+.verdict-LOGO, .verdict-SPEC_SHEET, .verdict-ALAKASIZ { background: #3a1e1e; color: #ff8e8e; }
+
+/* Ürün detay paneli */
+.detail-toggle { font-size: 11px; color: #8eb8ff; cursor: pointer;
+                 padding: 3px 6px; background: none; border: 1px solid #3a3f47;
+                 border-radius: 3px; margin: 6px 0; }
+.detail-toggle:hover { background: #2a3140; color: #b8d4ff; }
+.detail-panel { background: #181a1f; padding: 8px 10px; border-radius: 4px;
+                margin: 6px 0; font-size: 11px; line-height: 1.55;
+                border-left: 2px solid #3a3f47; }
+.detail-panel .field { margin-bottom: 4px; }
+.detail-panel .label { color: #6a727c; font-weight: 600; margin-right: 6px;
+                       display: inline-block; min-width: 80px; }
+.detail-panel .value { color: #cde; }
+.detail-panel .desc { white-space: pre-wrap; max-height: 200px; overflow-y: auto;
+                      background: #15171a; padding: 6px 8px; border-radius: 3px;
+                      margin-top: 4px; font-size: 11px; }
+
+/* Gemini detay paneli */
+.gemini-panel { background: #181a1f; padding: 6px 8px; border-radius: 4px;
+                margin: 6px 0; font-size: 11px; line-height: 1.5; }
+.gemini-panel .subj { color: #cde; font-weight: 600; margin-bottom: 3px; }
+.gemini-panel .row { color: #8a929c; }
+.gemini-panel .row b { color: #cde; }
+.gemini-panel .issue { color: #ffb88e; margin-top: 3px; font-size: 10px; }
+.gemini-panel .subj, .gemini-panel .row, .gemini-panel .issue {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ===== Üst bar iki satır: başlık+istatistik / kontroller ===== */
+.bar { flex-direction: column; align-items: stretch; gap: 10px; }
+.bar-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bar-row.controls { border-top: 1px solid #2a2f37; padding-top: 10px; }
+.bar-row .spacer { flex: 1; }
+.stat { white-space: nowrap; }
+.btn { padding: 6px 14px; border-radius: 4px; cursor: pointer; font-weight: 600;
+       font-size: 13px; border: 1px solid #3a3f47; background: #2a2f37; color: #cde;
+       white-space: nowrap; }
+.btn:hover { background: #343b45; }
+.btn.primary { background: #1e3a24; color: #00e676; border-color: #00e676; }
+.btn.primary:hover { background: #244a2c; }
+.btn.ghost { background: #232830; color: #8eb8ff; }
+.btn.ghost:hover { background: #2a3140; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Değişiklik özet rozetleri */
+.chg-summary { display: flex; gap: 6px; align-items: center; }
+.chg-badge { font-size: 12px; padding: 3px 9px; border-radius: 10px; font-weight: 600; }
+.chg-badge.add { background: #1e3a24; color: #8eff9b; }
+.chg-badge.del { background: #3a1e1e; color: #ff8e8e; }
+.chg-badge.edit { background: #2a2f40; color: #b8a8ff; }
+
+/* ===== Kart: dikey flex, buton en altta hizalı ===== */
+.card { display: flex; flex-direction: column; }
+.card .spacer-grow { flex: 1; }
+
+/* Düzenlenebilir başlık */
+.title-wrap { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0 4px; }
+.title-wrap .title { flex: 1; margin: 0; }
+.icon-btn { background: none; border: 1px solid #3a3f47; color: #8a929c;
+            border-radius: 4px; cursor: pointer; font-size: 11px; padding: 2px 6px;
+            line-height: 1.4; flex-shrink: 0; }
+.icon-btn:hover { color: #cde; border-color: #4a5260; }
+.edited-badge { font-size: 9px; padding: 1px 5px; border-radius: 3px;
+                background: #2a2f40; color: #b8a8ff; font-weight: 600; margin-left: 4px;
+                cursor: help; }
+
+/* Inline edit alanı */
+.edit-box { margin: 6px 0; }
+.edit-box textarea, .edit-box input {
+  width: 100%; background: #15171a; color: #e6e6e6; border: 1px solid #4a5260;
+  border-radius: 4px; padding: 6px 8px; font-size: 13px; font-family: inherit; resize: vertical; }
+.edit-box textarea { min-height: 70px; line-height: 1.4; }
+.edit-actions { display: flex; gap: 6px; margin-top: 5px; }
+.edit-old { font-size: 10px; color: #6a727c; margin-top: 4px; white-space: pre-wrap;
+            max-height: 60px; overflow-y: auto; }
+.edit-old b { color: #8a929c; }
+
+/* Açıklama düzenle butonu (detay panelde) */
+.desc-head { display: flex; align-items: center; justify-content: space-between; }
+
+/* ===== Değişiklikler çekmecesi (drawer) ===== */
+.drawer-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 150;
+                  display: none; }
+.drawer-overlay.open { display: block; }
+.drawer { position: fixed; top: 0; right: 0; height: 100vh; width: 440px; max-width: 92vw;
+          background: #1b1e24; border-left: 1px solid #2a2f37; z-index: 151;
+          transform: translateX(100%); transition: transform .22s ease;
+          display: flex; flex-direction: column; }
+.drawer.open { transform: translateX(0); }
+.drawer-head { padding: 14px 16px; border-bottom: 1px solid #2a2f37;
+               display: flex; align-items: center; justify-content: space-between; }
+.drawer-head h2 { margin: 0; font-size: 15px; }
+.drawer-head .close { background: none; border: 0; color: #8a929c; font-size: 20px; cursor: pointer; }
+.drawer-summary { padding: 10px 16px; display: flex; gap: 8px; flex-wrap: wrap;
+                  border-bottom: 1px solid #2a2f37; }
+.drawer-body { overflow-y: auto; padding: 8px 0; flex: 1; }
+.feed-item { padding: 9px 16px; border-bottom: 1px solid #23272e; font-size: 12px;
+             display: flex; gap: 10px; align-items: flex-start; }
+.feed-item:hover { background: #22262d; cursor: pointer; }
+.feed-icon { font-size: 14px; flex-shrink: 0; width: 20px; text-align: center; }
+.feed-main { flex: 1; min-width: 0; }
+.feed-title { color: #cde; font-weight: 500; }
+.feed-sub { color: #8a929c; font-size: 11px; margin-top: 2px; word-break: break-word; }
+.feed-time { color: #6a727c; font-size: 10px; font-family: 'Consolas', monospace;
+             flex-shrink: 0; white-space: nowrap; }
+.feed-diff-old { color: #ff8e8e; text-decoration: line-through; }
+.feed-diff-new { color: #8eff9b; }
+
+/* ===== Metin düzenleme modalı ===== */
+.modal { position: fixed; top: 50%; left: 50%;
+         transform: translate(-50%, -50%) scale(.97); opacity: 0; pointer-events: none;
+         width: 560px; max-width: 94vw; background: #1b1e24; border: 1px solid #2a2f37;
+         border-radius: 10px; z-index: 160; display: flex; flex-direction: column;
+         box-shadow: 0 12px 48px rgba(0,0,0,.5); transition: opacity .15s, transform .15s; }
+.modal.open { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
+.modal-head { padding: 12px 16px; border-bottom: 1px solid #2a2f37; font-weight: 600;
+              display: flex; align-items: center; justify-content: space-between; }
+.modal-head .close { background: none; border: 0; color: #8a929c; font-size: 18px; cursor: pointer; }
+.modal-body { padding: 14px 16px; }
+.modal-body textarea { width: 100%; min-height: 120px; background: #15171a; color: #e6e6e6;
+                       border: 1px solid #4a5260; border-radius: 6px; padding: 10px;
+                       font-size: 14px; font-family: inherit; line-height: 1.45; resize: vertical; }
+.modal-foot { padding: 12px 16px; border-top: 1px solid #2a2f37;
+              display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ===== Kart içi dikey ritim — her bölüm eşit aralıkta ===== */
+.card { gap: 8px; }
+.card > .head, .card > .title-wrap, .card > .variant, .card > .detail-toggle,
+.card > .detail-panel, .card > .gemini-panel, .card > .imgs, .card > .no-img,
+.card > .add-row, .card > .approve-btn, .card > .action-log {
+  margin-top: 0; margin-bottom: 0;
+}
+.card > .spacer-grow { margin: 0; }   /* sadece boşluğu doldurur */
+/* ===== Ferah tek sutun urun listesi ===== */
+body { background: #171a1f; }
+.bar { padding: 16px clamp(18px, 3vw, 42px); box-shadow: 0 8px 28px rgba(0,0,0,.18); }
+.grid {
+  width: min(1480px, 100%);
+  margin: 0 auto;
+  padding: 28px clamp(18px, 3vw, 42px) 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.card {
+  display: block;
+  padding: 22px;
+  border: 1px solid #2d333c;
+  border-left-width: 5px;
+  border-radius: 8px;
+  background: #20242b;
+  box-shadow: 0 12px 28px rgba(0,0,0,.16);
+}
+.product-head { padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid #303640; }
+.product-layout { display: grid; grid-template-columns: minmax(280px, 400px) minmax(0, 1fr); gap: 28px; }
+.media-column, .content-column { min-width: 0; }
+.content-column { display: flex; flex-direction: column; gap: 14px; }
+.content-column .title-wrap, .content-column .variant, .content-column .detail-toggle,
+.content-column .detail-panel, .content-column .gemini-panel, .content-column .approve-btn,
+.content-column .action-log { margin: 0; }
+.title-wrap .title { font-size: 18px; line-height: 1.45; }
+.variant { padding: 8px 10px; font-size: 12px; }
+.imgs { margin: 0 0 12px; }
+.img-tile { height: 170px; }
+.imgs.n-1 .img-tile { height: 310px; }
+.imgs.n-3 .img-tile, .imgs.n-many .img-tile { height: 125px; }
+.no-img { min-height: 210px; display: grid; place-items: center; margin: 0 0 12px; }
+.add-row { flex-wrap: wrap; }
+.add-row input[type="text"] { min-width: 180px; }
+.description-block { border: 1px solid #343b46; border-radius: 7px; overflow: hidden; background: #1b1f25; }
+.description-head { display: flex; align-items: center; justify-content: space-between; gap: 14px;
+                    padding: 10px 12px; border-bottom: 1px solid #303640; }
+.description-head strong { font-size: 12px; color: #aeb9c8; }
+.description-actions { display: flex; align-items: center; gap: 7px; }
+.description-actions input[type="file"] { display: none; }
+.description-preview { min-height: 120px; max-height: 320px; overflow: auto; padding: 16px;
+                       color: #dbe3ee; line-height: 1.65; font-size: 13px; }
+.description-preview > :first-child { margin-top: 0; }
+.description-preview > :last-child { margin-bottom: 0; }
+.description-preview img { display: block; max-width: 100%; height: auto; margin: 14px auto; border-radius: 6px; }
+.description-preview table { width: 100%; border-collapse: collapse; }
+.description-preview td, .description-preview th { border: 1px solid #3a414c; padding: 6px; }
+.description-empty { color: #737f8e; }
+.detail-panel { padding: 12px 14px; font-size: 12px; }
+.approve-btn { min-height: 40px; }
+
+.modal { width: min(860px, 94vw); max-height: 88vh; }
+.modal-body { overflow: auto; }
+.editor-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.editor-toolbar button, .editor-toolbar label {
+  min-width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid #414955; border-radius: 5px; background: #252b33; color: #d5deea;
+  cursor: pointer; font-size: 13px; font-weight: 600; padding: 0 9px;
+}
+.editor-toolbar button:hover, .editor-toolbar label:hover { background: #303844; border-color: #596575; }
+.editor-toolbar .divider { width: 1px; height: 24px; background: #39404a; margin: 0 2px; }
+.editor-toolbar input[type="file"] { display: none; }
+.rich-editor { width: 100%; min-height: 340px; max-height: 54vh; overflow: auto;
+               background: #15171a; color: #e6e6e6; border: 1px solid #4a5260;
+               border-radius: 6px; padding: 16px; font-size: 14px; line-height: 1.6; }
+.rich-editor:focus { outline: 2px solid #5578a8; outline-offset: 1px; }
+.rich-editor img { display: block; max-width: 100%; height: auto; margin: 14px auto; border-radius: 6px; }
+.rich-editor a { color: #8eb8ff; }
+.editor-status { min-height: 18px; margin-top: 7px; color: #8a929c; font-size: 11px; }
+
+@media (max-width: 900px) {
+  .product-layout { grid-template-columns: 1fr; gap: 20px; }
+  .media-column { max-width: none; }
+  .imgs.n-1 .img-tile { height: 260px; }
+}
+@media (max-width: 560px) {
+  .grid { padding: 14px 10px 36px; gap: 14px; }
+  .card { padding: 14px; }
+  .bar input { width: 100%; }
+  .product-layout { gap: 16px; }
+  .imgs.n-many { grid-template-columns: 1fr 1fr; }
+  .modal { max-height: 94vh; }
+  .rich-editor { min-height: 260px; }
+}
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="bar-row">
+    <h1>Voltekno Görsel Teyit</h1>
+    <span class="stat" id="stat-total">…</span>
+    <span class="stat ok" id="stat-filled">…</span>
+    <span class="stat no" id="stat-empty">…</span>
+    <span class="stat" id="stat-approved" style="background:#1e3a24;color:#00e676">0 onaylı</span>
+    <span class="spacer"></span>
+    <span class="chg-summary">
+      <span class="chg-badge add" id="sum-add" title="Eklenen görsel">+0</span>
+      <span class="chg-badge del" id="sum-del" title="Silinen görsel">−0</span>
+      <span class="chg-badge edit" id="sum-edit" title="Metin düzenlemesi">✎0</span>
+    </span>
+    <button class="btn ghost" onclick="openChanges()">🕑 Değişiklikler</button>
+  </div>
+  <div class="bar-row controls">
+    <select id="filter">
+      <option value="all">Tümü</option>
+      <option value="approved">✓ Onaylananlar</option>
+      <option value="unapproved">⚪ Henüz onaylanmamış</option>
+      <option value="filled">Görsel yüklü</option>
+      <option value="empty">Görsel yok (eksik)</option>
+      <option value="recent">Son işlem yapılanlar</option>
+      <option value="edited">✎ Metni düzenlenenler</option>
+      <option value="gemini-wrong">🤖 Vision: yanlış (MISMATCH/WRONG/LOGO)</option>
+      <option value="gemini-partial">🤖 Vision: PARTIAL</option>
+      <option value="gemini-good">🤖 Vision: CORRECT</option>
+      <option value="suspect">⚠️ Şüpheli (heuristic flag)</option>
+    </select>
+    <select id="brand-filter">
+      <option value="">Tüm markalar</option>
+    </select>
+    <input id="search" placeholder="Ürün adı / grup / SKU ara…">
+    <span class="spacer"></span>
+    <button class="btn primary" id="export-full-btn" onclick="exportFull()">📦 Tümünü İndir (Excel)</button>
+    <button class="btn" id="export-btn" onclick="exportApproved()">📥 Onaylıları İndir</button>
+  </div>
+</div>
+
+<div class="grid" id="grid"></div>
+<div class="lb" id="lb" onclick="this.classList.remove('open')"><img id="lbi"></div>
+
+<!-- Değişiklikler çekmecesi -->
+<div class="drawer-overlay" id="drawer-overlay" onclick="closeChanges()"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-head">
+    <h2>🕑 Değişiklik Geçmişi</h2>
+    <button class="close" onclick="closeChanges()">✕</button>
+  </div>
+  <div class="drawer-summary" id="drawer-summary"></div>
+  <div class="drawer-body" id="drawer-body"></div>
+</div>
+
+<!-- Metin düzenleme modalı -->
+<div class="drawer-overlay" id="edit-overlay" onclick="closeEdit()"></div>
+<div class="modal" id="edit-modal">
+  <div class="modal-head"><span id="edit-title">Düzenle</span>
+    <button class="close" onclick="closeEdit()">✕</button></div>
+  <div class="modal-body">
+    <div class="editor-toolbar" id="editor-toolbar" hidden>
+      <button type="button" title="Kalin" onclick="formatDescription('bold')"><b>B</b></button>
+      <button type="button" title="Italik" onclick="formatDescription('italic')"><i>I</i></button>
+      <button type="button" title="Altini ciz" onclick="formatDescription('underline')"><u>U</u></button>
+      <span class="divider"></span>
+      <button type="button" title="Madde listesi" onclick="formatDescription('insertUnorderedList')">&#8226; Liste</button>
+      <button type="button" title="Numarali liste" onclick="formatDescription('insertOrderedList')">1. Liste</button>
+      <button type="button" title="Baglanti ekle" onclick="insertDescriptionLink()">Baglanti</button>
+      <span class="divider"></span>
+      <label for="description-image-file" title="Bilgisayardan gorsel yukle">Gorsel yukle</label>
+      <input type="file" id="description-image-file" accept="image/jpeg,image/png,image/webp,image/gif"
+             onchange="uploadDescriptionImage(this)">
+      <button type="button" title="Gorsel adresi ekle" onclick="insertDescriptionImageUrl()">Gorsel URL</button>
+    </div>
+    <textarea id="edit-input" spellcheck="false"></textarea>
+    <div id="description-editor" class="rich-editor" contenteditable="true" spellcheck="true" hidden></div>
+    <div class="editor-status" id="editor-status"></div>
+    <div class="edit-old" id="edit-old" style="display:none"></div>
+  </div>
+  <div class="modal-foot">
+    <button class="btn" onclick="closeEdit()">İptal</button>
+    <button class="btn primary" id="edit-save" onclick="saveEdit()">Kaydet</button>
+  </div>
+</div>
+
+<script>
+let ROWS = [];
+const PAGE_SIZE = 200;
+let visibleCount = PAGE_SIZE;
+let CHG = { add: 0, del: 0, edit: 0 };  // canlı değişiklik sayaçları
+
+async function loadAll() {
+  // Tam yükleme sadece açılışta (ve manuel yenilemede). Aksiyon sonrası
+  // asla /api/rows'a dönülmez — satır yerel güncellenir (bkz. applyRowUpdate).
+  const rows = await fetch('/api/rows').then(r => r.json());
+  ROWS = rows;
+  const brands = [...new Set(rows.map(r => r.marka))].filter(Boolean).sort();
+  const bf = document.getElementById('brand-filter');
+  bf.innerHTML = '<option value="">Tüm markalar</option>' +
+    brands.map(b => `<option value="${b}">${b}</option>`).join('');
+  updateStats();
+  render();
+  seedChangeCounts();  // sunucudan doğru toplam sayaçları çek
+}
+
+// Sunucudan gerçek değişiklik sayaçlarını al (açılışta ve drawer açılınca).
+async function seedChangeCounts() {
+  try {
+    const d = await fetch('/api/changes').then(r => r.json());
+    CHG = { add: d.counts.add || 0, del: d.counts.delete || 0, edit: d.counts.edit || 0 };
+    updateSummary();
+  } catch (e) {}
+}
+
+function updateSummary() {
+  document.getElementById('sum-add').textContent  = `+${CHG.add}`;
+  document.getElementById('sum-del').textContent  = `−${CHG.del}`;
+  document.getElementById('sum-edit').textContent = `✎${CHG.edit}`;
+}
+
+// İstatistikleri ROWS'tan hesapla — sunucuya gitmeden (anlık).
+function updateStats() {
+  const total = ROWS.length;
+  const filled = ROWS.filter(r => r.images && r.images.length > 0).length;
+  document.getElementById('stat-total').textContent  = `Toplam: ${total}`;
+  document.getElementById('stat-filled').textContent = `Görselli: ${filled}`;
+  document.getElementById('stat-empty').textContent  = `Eksik: ${total - filled}`;
+  document.getElementById('stat-approved').textContent =
+    `✓ ${ROWS.filter(r => r.approved).length} onaylı / ${total}`;
+}
+
+// drive uc URL'inden file_id çıkar (backend _drive_id_from_url ile aynı).
+function driveIdFromUrl(url) {
+  try {
+    const m = String(url).match(/[?&]id=([^&]+)/);
+    return m ? decodeURIComponent(m[1]) : null;
+  } catch (e) { return null; }
+}
+
+// resim_url string'inden images[] yeniden kur; mevcut audit (gemini/flags)
+// meta'sını file_id eşleşmesiyle koru. Sunucudaki /api/rows mantığının aynısı.
+function rebuildImages(row, newValue) {
+  const prevById = {};
+  (row.images || []).forEach(im => { if (im.file_id) prevById[im.file_id] = im; });
+  const images = [];
+  String(newValue || '').split(';').forEach(u => {
+    u = u.trim();
+    if (!u) return;
+    const fid = driveIdFromUrl(u);
+    if (!fid) return;
+    const prev = prevById[fid];
+    images.push(prev
+      ? { ...prev, url: u }
+      : { file_id: fid, url: u, flags: [], gemini: null });
+  });
+  return images;
+}
+
+// Aksiyon sonrası tek satırı yerel güncelle + yeniden çiz (reload YOK).
+// patch: {newValue?, approved?, action?}
+function applyRowUpdate(rowIndex, patch) {
+  const row = ROWS.find(r => r.row_index === rowIndex);
+  if (!row) return;
+  if (patch.newValue !== undefined) {
+    row.resim_url = patch.newValue;
+    row.images = rebuildImages(row, patch.newValue);
+  }
+  if (patch.approved !== undefined) row.approved = patch.approved;
+  if (patch.edits) row.edits = patch.edits;
+  if (patch.isim !== undefined) row.isim = patch.isim;
+  if (patch.aciklama !== undefined) row.aciklama = patch.aciklama;
+  if (patch.action) row.last_action = { action: patch.action, ts: Date.now() };
+  // Canlı değişiklik sayaçları
+  if (patch.action === 'add_url' || patch.action === 'add_file') CHG.add++;
+  else if (patch.action === 'delete') CHG.del++;
+  else if (patch.action && patch.action.startsWith('edit_')) CHG.edit++;
+  updateSummary();
+  updateStats();
+  render();
+}
+
+function render() {
+  const filter = document.getElementById('filter').value;
+  const brand  = document.getElementById('brand-filter').value;
+  const search = document.getElementById('search').value.trim().toLowerCase();
+
+  let list = ROWS.filter(r => {
+    const has = r.images && r.images.length > 0;
+    const hasAct = !!r.last_action;
+    const worstGemini = (r.images || [])
+      .map(im => (im.gemini || {}).overall_verdict || (im.gemini || {}).classification)
+      .filter(Boolean);
+    const hasFlags = (r.images || []).some(im => (im.flags || []).length > 0);
+    if (filter === 'filled' && !has) return false;
+    if (filter === 'empty' && has) return false;
+    if (filter === 'recent' && !hasAct) return false;
+    if (filter === 'edited' && !(r.edits && Object.keys(r.edits).length)) return false;
+    if (filter === 'suspect' && !hasFlags) return false;
+    if (filter === 'approved' && !r.approved) return false;
+    if (filter === 'unapproved' && r.approved) return false;
+    if (filter === 'gemini-wrong'
+      && !worstGemini.some(v => ['MISMATCH','WRONG_PRODUCT','LOGO','SPEC_SHEET','ALAKASIZ'].includes(v))) return false;
+    if (filter === 'gemini-partial' && !worstGemini.includes('PARTIAL')) return false;
+    if (filter === 'gemini-good'
+      && !worstGemini.some(v => ['CORRECT','PRODUCT'].includes(v))) return false;
+    if (brand && r.marka !== brand) return false;
+    if (search) {
+      const blob = `${r.grup_id} ${r.isim} ${r.variant_deger1} ${r.row_index}`.toLowerCase();
+      if (!blob.includes(search)) return false;
+    }
+    return true;
+  });
+
+  const grid = document.getElementById('grid');
+  if (!list.length) {
+    grid.innerHTML = '<div class="empty-msg">Eşleşen satır yok</div>';
+    return;
+  }
+  const shown = list.slice(0, visibleCount);
+  grid.innerHTML = shown.map(r => productRowHtml(r)).join('');
+  if (list.length > shown.length) {
+    grid.innerHTML += `<div class="load-more-wrap">
+      <button class="btn ghost" onclick="showMore(${list.length})">
+        ${list.length - shown.length} ürün daha göster
+      </button>
+    </div>`;
+  }
+  if (list.length > shown.length) {
+    grid.innerHTML += `<div class="empty-msg">+${list.length - shown.length} daha (filtreyi daraltın)</div>`;
+  }
+}
+
+function showMore(total) {
+  visibleCount = Math.min(visibleCount + PAGE_SIZE, total);
+  render();
+}
+
+function cardHtml(r) {
+  const imgs = r.images || [];
+  const hasImg = imgs.length > 0;
+
+  // State
+  const hasIssue = imgs.some(im => {
+    const v = (im.gemini || {}).overall_verdict || (im.gemini || {}).classification;
+    return ['MISMATCH','WRONG_PRODUCT','LOGO','SPEC_SHEET','ALAKASIZ'].includes(v);
+  });
+  const recentlyActed = r.last_action && (Date.now() - r.last_action.ts < 30 * 60 * 1000); // 30 dk
+  let state = hasImg ? 'hasimg' : 'noimg';
+  if (hasIssue) state = 'issue';
+  else if (recentlyActed) state = 'recent';
+
+  // Image grid class
+  const gridClass = hasImg
+    ? (imgs.length === 1 ? 'n-1' : (imgs.length <= 4 ? 'n-' + imgs.length : 'n-many'))
+    : '';
+
+  // En kötü Gemini verdict'i panel'de göster (varsa)
+  const geminiWithFull = imgs.find(im => im.gemini && (im.gemini.image_subject || im.gemini.name_match));
+  let geminiPanel = '';
+  if (geminiWithFull) {
+    const g = geminiWithFull.gemini;
+    const matchRow = (lbl, v) => v ? `<span><b>${lbl}:</b> ${escape(v)}</span>` : '';
+    const issues = g.issues || [];
+    geminiPanel = `
+      <div class="gemini-panel">
+        ${g.image_subject ? `<div class="subj">📷 ${escape(g.image_subject)}</div>` : ''}
+        <div class="row">
+          ${matchRow('ad', g.name_match)} · ${matchRow('varyant', g.variant_consistency)} · ${matchRow('açıklama', g.description_consistency)}
+        </div>
+        ${issues.length ? issues.map(i => `<div class="issue">⚠ ${escape(i)}</div>`).join('') : ''}
+        ${g.reasoning ? `<div class="row" style="margin-top:3px">${escape(g.reasoning)}</div>` : ''}
+      </div>`;
+  }
+
+  // Image tiles
+  let imgsHtml = '';
+  if (hasImg) {
+    imgsHtml = `<div class="imgs ${gridClass}">` +
+      imgs.map((im, i) => imageTile(r.row_index, im, i, imgs.length)).join('') + `</div>`;
+  } else {
+    imgsHtml = `<div class="no-img">Görsel yok</div>`;
+  }
+
+  // Action log banner
+  let actionBanner = '';
+  if (r.last_action) {
+    const la = r.last_action;
+    const when = formatTime(la.ts);
+    const labels = { delete: '❌ Görsel silindi', add_url: '✅ URL ile görsel eklendi',
+                     add_file: '✅ Dosya ile görsel eklendi', reorder: '↕ Sıralama değişti',
+                     approve: '✓ Onaylandı', unapprove: '⚪ Onay kaldırıldı',
+                     edit_isim: '✎ Ürün adı düzenlendi', edit_aciklama: '✎ Açıklama düzenlendi' };
+    const lbl = labels[la.action] || la.action;
+    actionBanner = `<div class="action-log ${la.action}">
+      <span class="dot"></span><span>${lbl}</span>
+      <time>${when}</time>
+    </div>`;
+  }
+
+  const approvedLabel = r.approved ? '✓ Onaylandı (geri al)' : '✓ Onayla';
+  return `
+    <div class="card" data-state="${state}" data-row="${r.row_index}" data-approved="${r.approved}">
+      <div class="head">
+        <span><span class="gid">${escape(r.grup_id)}</span> · row ${r.row_index}
+          <span class="approve-badge">✓ ONAYLI</span>
+        </span>
+        <span class="marka">${escape(r.marka)}</span>
+      </div>
+      <div class="title-wrap">
+        <div class="title" style="cursor:pointer" onclick="toggleDetail(${r.row_index})"
+             title="Detay için tıkla">${escape(r.isim).slice(0, 90)}${r.edits && r.edits.isim
+               ? ` <span class="edited-badge" title="İlk hali: ${escape(r.edits.isim.old).slice(0,200)}">✎ düzenlendi</span>` : ''}</div>
+        <button class="icon-btn" title="Ürün adını düzenle" onclick="editText(${r.row_index}, 'isim')">✎ ad</button>
+      </div>
+      <div class="variant">${escape(r.variant_tip1 || '')}: ${escape(r.variant_deger1 || '').slice(0, 70) || '—'}${r.variant_tip2 ? ' · ' + escape(r.variant_tip2) + ': ' + escape(r.variant_deger2 || '').slice(0,50) : ''}</div>
+      <button class="detail-toggle" onclick="toggleDetail(${r.row_index})" id="dtoggle-${r.row_index}">ⓘ Ürün detayı ▾</button>
+      <div class="detail-panel" id="detail-${r.row_index}" hidden>
+        ${r.sku ? `<div class="field"><span class="label">SKU:</span><span class="value">${escape(r.sku)}</span></div>` : ''}
+        ${r.barkod ? `<div class="field"><span class="label">Barkod:</span><span class="value">${escape(r.barkod)}</span></div>` : ''}
+        ${r.kategori ? `<div class="field"><span class="label">Kategori:</span><span class="value">${escape(r.kategori).slice(0,200)}</span></div>` : ''}
+        ${r.satis_fiyati ? `<div class="field"><span class="label">Satış fiyatı:</span><span class="value">${escape(r.satis_fiyati)}</span></div>` : ''}
+        ${r.indirimli_fiyat ? `<div class="field"><span class="label">İndirimli:</span><span class="value">${escape(r.indirimli_fiyat)}</span></div>` : ''}
+        ${r.etiketler ? `<div class="field"><span class="label">Etiketler:</span><span class="value">${escape(r.etiketler).slice(0,200)}</span></div>` : ''}
+        <div class="field">
+          <div class="desc-head">
+            <span class="label">Açıklama:${r.edits && r.edits.aciklama
+              ? ` <span class="edited-badge" title="İlk hali: ${escape(r.edits.aciklama.old).slice(0,300)}">✎ düzenlendi</span>` : ''}</span>
+            <button class="icon-btn" title="Açıklamayı düzenle" onclick="editText(${r.row_index}, 'aciklama')">✎ düzenle</button>
+          </div>
+          <div class="desc">${r.aciklama ? escape(r.aciklama) : '<span style="color:#6a727c">(boş — düzenleyerek ekleyebilirsin)</span>'}</div>
+        </div>
+      </div>
+      ${geminiPanel}
+      ${imgsHtml}
+      <div class="spacer-grow"></div>
+      <div class="add-row">
+        <input type="text" id="add-url-${r.row_index}" placeholder="https://… görsel URL'i (yapıştır + Enter)"
+               onkeydown="if(event.key==='Enter')addUrl(${r.row_index})">
+        <button onclick="addUrl(${r.row_index})">+ URL</button>
+        <label for="file-${r.row_index}">+ Dosya</label>
+        <input type="file" id="file-${r.row_index}" accept="image/*"
+               onchange="addFile(${r.row_index}, this)">
+      </div>
+      <button class="approve-btn" onclick="toggleApprove(${r.row_index}, ${!r.approved})">${approvedLabel}</button>
+      ${actionBanner}
+    </div>`;
+}
+
+function productRowHtml(r) {
+  const imgs = r.images || [];
+  const hasImg = imgs.length > 0;
+  const hasIssue = imgs.some(im => {
+    const verdict = (im.gemini || {}).overall_verdict || (im.gemini || {}).classification;
+    return ['MISMATCH', 'WRONG_PRODUCT', 'LOGO', 'SPEC_SHEET', 'ALAKASIZ'].includes(verdict);
+  });
+  const recentlyActed = r.last_action && (Date.now() - r.last_action.ts < 30 * 60 * 1000);
+  let state = hasImg ? 'hasimg' : 'noimg';
+  if (hasIssue) state = 'issue';
+  else if (recentlyActed) state = 'recent';
+
+  const gridClass = hasImg
+    ? (imgs.length === 1 ? 'n-1' : (imgs.length <= 4 ? 'n-' + imgs.length : 'n-many'))
+    : '';
+  const imgsHtml = hasImg
+    ? `<div class="imgs ${gridClass}">${imgs.map((im, i) => imageTile(r.row_index, im, i, imgs.length)).join('')}</div>`
+    : '<div class="no-img">Görsel yok</div>';
+
+  const geminiImage = imgs.find(im => im.gemini && (im.gemini.image_subject || im.gemini.name_match));
+  let geminiPanel = '';
+  if (geminiImage) {
+    const g = geminiImage.gemini;
+    const issues = g.issues || [];
+    geminiPanel = `<div class="gemini-panel">
+      ${g.image_subject ? `<div class="subj">${escape(g.image_subject)}</div>` : ''}
+      <div class="row">${g.name_match ? `<span><b>ad:</b> ${escape(g.name_match)}</span>` : ''}
+        ${g.variant_consistency ? ` · <span><b>varyant:</b> ${escape(g.variant_consistency)}</span>` : ''}
+        ${g.description_consistency ? ` · <span><b>açıklama:</b> ${escape(g.description_consistency)}</span>` : ''}</div>
+      ${issues.map(issue => `<div class="issue">${escape(issue)}</div>`).join('')}
+      ${g.reasoning ? `<div class="row" style="margin-top:3px">${escape(g.reasoning)}</div>` : ''}
+    </div>`;
+  }
+
+  let actionBanner = '';
+  if (r.last_action) {
+    const labels = {
+      delete: 'Görsel silindi', add_url: 'URL ile görsel eklendi', add_file: 'Dosya ile görsel eklendi',
+      reorder: 'Sıralama değişti', approve: 'Onaylandı', unapprove: 'Onay kaldırıldı',
+      edit_isim: 'Ürün adı düzenlendi', edit_aciklama: 'Açıklama düzenlendi'
+    };
+    actionBanner = `<div class="action-log ${r.last_action.action}"><span class="dot"></span>
+      <span>${labels[r.last_action.action] || escape(r.last_action.action)}</span>
+      <time>${formatTime(r.last_action.ts)}</time></div>`;
+  }
+
+  const nameEdited = r.edits && r.edits.isim
+    ? `<span class="edited-badge" title="İlk hali: ${escape(r.edits.isim.old).slice(0, 200)}">düzenlendi</span>` : '';
+  const descEdited = r.edits && r.edits.aciklama
+    ? `<span class="edited-badge" title="Açıklama daha önce düzenlendi">düzenlendi</span>` : '';
+  const description = r.aciklama
+    ? previewDescriptionHtml(r.aciklama)
+    : '<span class="description-empty">Henüz açıklama yok. Düzenle ile ekleyebilirsin.</span>';
+  const approvedLabel = r.approved ? 'Onaylandı (geri al)' : 'Onayla';
+
+  return `<article class="card" data-state="${state}" data-row="${r.row_index}" data-approved="${r.approved}">
+    <div class="head product-head">
+      <span><span class="gid">${escape(r.grup_id)}</span> · row ${r.row_index}
+        <span class="approve-badge">ONAYLI</span></span>
+      <span class="marka">${escape(r.marka)}</span>
+    </div>
+    <div class="product-layout">
+      <section class="media-column" aria-label="Ürün görselleri">
+        ${imgsHtml}
+        <div class="add-row">
+          <input type="text" id="add-url-${r.row_index}" placeholder="Görsel URL'i"
+                 onkeydown="if(event.key==='Enter')addUrl(${r.row_index})">
+          <button onclick="addUrl(${r.row_index})">+ URL</button>
+          <label for="file-${r.row_index}">+ Dosya</label>
+          <input type="file" id="file-${r.row_index}" accept="image/*" onchange="addFile(${r.row_index}, this)">
+        </div>
+      </section>
+      <section class="content-column">
+        <div class="title-wrap">
+          <div class="title">${escape(r.isim)} ${nameEdited}</div>
+          <button class="icon-btn" title="Ürün adını düzenle" onclick="editText(${r.row_index}, 'isim')">Düzenle</button>
+        </div>
+        <div class="variant">${escape(r.variant_tip1 || '')}: ${escape(r.variant_deger1 || '') || '—'}${r.variant_tip2 ? ' · ' + escape(r.variant_tip2) + ': ' + escape(r.variant_deger2 || '') : ''}</div>
+        <div class="description-block">
+          <div class="description-head">
+            <strong>Açıklama ${descEdited}</strong>
+            <div class="description-actions">
+              <button class="icon-btn" title="Açıklamaya görsel ekle"
+                      onclick="document.getElementById('desc-file-${r.row_index}').click()">+ Görsel ekle</button>
+              <input type="file" id="desc-file-${r.row_index}"
+                     accept="image/jpeg,image/png,image/webp,image/gif"
+                     onchange="addDescriptionImageToRow(${r.row_index}, this)">
+              <button class="icon-btn" title="Görsel bağlantısını açıklamaya ekle"
+                      onclick="addDescriptionImageUrlToRow(${r.row_index})">+ Görsel URL</button>
+              <button class="icon-btn" title="Açıklamayı düzenle" onclick="editText(${r.row_index}, 'aciklama')">Düzenle</button>
+            </div>
+          </div>
+          <div class="description-preview">${description}</div>
+        </div>
+        <button class="detail-toggle" onclick="toggleDetail(${r.row_index})" id="dtoggle-${r.row_index}">Ürün detayları</button>
+        <div class="detail-panel" id="detail-${r.row_index}" hidden>
+          ${r.sku ? `<div class="field"><span class="label">SKU:</span><span class="value">${escape(r.sku)}</span></div>` : ''}
+          ${r.barkod ? `<div class="field"><span class="label">Barkod:</span><span class="value">${escape(r.barkod)}</span></div>` : ''}
+          ${r.kategori ? `<div class="field"><span class="label">Kategori:</span><span class="value">${escape(r.kategori).slice(0, 300)}</span></div>` : ''}
+          ${r.satis_fiyati ? `<div class="field"><span class="label">Satış fiyatı:</span><span class="value">${escape(r.satis_fiyati)}</span></div>` : ''}
+          ${r.indirimli_fiyat ? `<div class="field"><span class="label">İndirimli:</span><span class="value">${escape(r.indirimli_fiyat)}</span></div>` : ''}
+          ${r.etiketler ? `<div class="field"><span class="label">Etiketler:</span><span class="value">${escape(r.etiketler).slice(0, 300)}</span></div>` : ''}
+        </div>
+        ${geminiPanel}
+        <button class="approve-btn" onclick="toggleApprove(${r.row_index}, ${!r.approved})">${approvedLabel}</button>
+        ${actionBanner}
+      </section>
+    </div>
+  </article>`;
+}
+
+function imageTile(rowIndex, im, idx, total) {
+  const fid = im.file_id;
+  const src = `/api/img/${fid}`;
+  const g = im.gemini || {};
+  const verdict = g.overall_verdict || g.classification;
+  const verdictBadge = verdict
+    ? `<span class="verdict-tag verdict-${verdict}" title="${escape(g.reasoning||'').slice(0,200)}">${verdict}</span>`
+    : '';
+  const idxLabel = idx === 0 ? '1• ana' : (idx + 1);
+  const upDis = idx === 0 ? 'disabled' : '';
+  const dnDis = idx === total - 1 ? 'disabled' : '';
+  return `
+    <div class="img-tile ${idx === 0 ? 'first' : ''}">
+      <img src="${src}" onclick="lightbox('${src}')"
+           onerror="this.parentElement.style.background='#2a2f37';this.replaceWith(Object.assign(document.createElement('div'),{textContent:'(yüklenemedi)',style:'color:#6a727c;font-size:11px'}))">
+      <span class="idx" title="Konum (1=ana görsel)">${idxLabel}</span>
+      <div class="controls">
+        <button class="ctl" title="Sola/yukarı taşı" ${upDis}
+                onclick="moveImage(${rowIndex}, ${idx}, -1)">‹</button>
+        <button class="ctl" title="Sağa/aşağı taşı" ${dnDis}
+                onclick="moveImage(${rowIndex}, ${idx}, 1)">›</button>
+        <button class="ctl del" title="Bu görseli sil"
+                onclick="deleteImage(${rowIndex}, '${fid}')">×</button>
+      </div>
+      ${verdictBadge}
+    </div>`;
+}
+
+function escape(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function descriptionHtml(raw) {
+  const source = String(raw || '');
+  if (!/<[a-z][\s\S]*>/i.test(source)) {
+    return escape(source).replace(/\r?\n/g, '<br>');
+  }
+
+  const template = document.createElement('template');
+  template.innerHTML = source;
+  const allowedTags = new Set([
+    'P', 'BR', 'DIV', 'SPAN', 'STRONG', 'B', 'EM', 'I', 'U', 'S',
+    'UL', 'OL', 'LI', 'H2', 'H3', 'H4', 'BLOCKQUOTE', 'A', 'IMG',
+    'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD'
+  ]);
+  const removeEntirely = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'FORM']);
+  [...template.content.querySelectorAll('*')].forEach(el => {
+    if (!allowedTags.has(el.tagName)) {
+      if (removeEntirely.has(el.tagName)) el.remove();
+      else el.replaceWith(...el.childNodes);
+      return;
+    }
+    [...el.attributes].forEach(attr => {
+      const name = attr.name.toLowerCase();
+      const keep = (el.tagName === 'A' && ['href', 'target', 'rel'].includes(name)) ||
+                   (el.tagName === 'IMG' && ['src', 'alt', 'width', 'height', 'data-source-url'].includes(name)) ||
+                   (['TD', 'TH'].includes(el.tagName) && ['colspan', 'rowspan'].includes(name));
+      if (!keep) el.removeAttribute(attr.name);
+    });
+    if (el.tagName === 'A') {
+      const href = el.getAttribute('href') || '';
+      if (!/^(https?:|mailto:|\/)/i.test(href)) el.removeAttribute('href');
+      el.setAttribute('target', '_blank');
+      el.setAttribute('rel', 'noopener noreferrer');
+    }
+    if (el.tagName === 'IMG') {
+      const src = el.getAttribute('src') || '';
+      if (!/^(https?:|\/)/i.test(src)) el.remove();
+      else el.setAttribute('alt', el.getAttribute('alt') || 'Ürün açıklama görseli');
+    }
+  });
+  return template.innerHTML;
+}
+
+function previewDescriptionHtml(raw) {
+  const template = document.createElement('template');
+  template.innerHTML = descriptionHtml(raw);
+  [...template.content.querySelectorAll('img')].forEach(img => {
+    const fileId = driveIdFromUrl(img.getAttribute('src') || '');
+    if (fileId) img.setAttribute('src', `/api/img/${fileId}`);
+  });
+  return template.innerHTML;
+}
+
+function prepareDescriptionEditor(editor, raw) {
+  editor.innerHTML = descriptionHtml(raw);
+  [...editor.querySelectorAll('img')].forEach(img => {
+    const originalUrl = img.getAttribute('src') || '';
+    const fileId = driveIdFromUrl(originalUrl);
+    if (fileId) {
+      img.dataset.sourceUrl = originalUrl;
+      img.setAttribute('src', `/api/img/${fileId}`);
+    }
+  });
+}
+
+function descriptionEditorValue() {
+  const editor = document.getElementById('description-editor');
+  const clone = editor.cloneNode(true);
+  [...clone.querySelectorAll('img[data-source-url]')].forEach(img => {
+    img.setAttribute('src', img.dataset.sourceUrl);
+    img.removeAttribute('data-source-url');
+  });
+  return descriptionHtml(clone.innerHTML).trim();
+}
+
+function formatTime(ts) {
+  const d = new Date(ts);
+  const today = new Date();
+  if (d.toDateString() === today.toDateString()) {
+    return d.toLocaleTimeString('tr-TR', {hour:'2-digit',minute:'2-digit'});
+  }
+  return d.toLocaleString('tr-TR', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+}
+
+function lightbox(src) {
+  document.getElementById('lbi').src = src;
+  document.getElementById('lb').classList.add('open');
+}
+
+function toast(msg, isError) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (isError ? ' error' : '');
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.classList.add('fade'), 3000);
+  setTimeout(() => el.remove(), 3500);
+}
+
+function toggleDetail(rowIndex) {
+  const panel = document.getElementById(`detail-${rowIndex}`);
+  const btn = document.getElementById(`dtoggle-${rowIndex}`);
+  if (!panel) return;
+  const isHidden = panel.hasAttribute('hidden');
+  if (isHidden) {
+    panel.removeAttribute('hidden');
+    if (btn) btn.textContent = 'ⓘ Ürün detayı ▴';
+  } else {
+    panel.setAttribute('hidden', '');
+    if (btn) btn.textContent = 'ⓘ Ürün detayı ▾';
+  }
+}
+
+async function exportApproved() {
+  const btn = document.getElementById('export-btn');
+  btn.disabled = true;
+  btn.textContent = 'Üretiliyor…';
+  try {
+    const r = await fetch('/api/export/approved', {method: 'POST'}).then(r => r.json());
+    if (r.error) { toast('Hata: ' + r.error, true); return; }
+    toast(`${r.approved_count} onaylı satır export edildi`);
+    // Otomatik indir
+    const a = document.createElement('a');
+    a.href = r.download_url;
+    a.download = r.filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } catch (e) {
+    toast('Hata: ' + e, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '📥 Onaylıları İndir';
+  }
+}
+
+// ===== Metin (ürün adı / açıklama) düzenleme =====
+let EDIT_CTX = null;
+function editText(rowIndex, field) {
+  const row = ROWS.find(r => r.row_index === rowIndex);
+  if (!row) return;
+  EDIT_CTX = { rowIndex, field };
+  const cur = field === 'isim' ? (row.isim || '') : (row.aciklama || '');
+  document.getElementById('edit-title').textContent =
+    field === 'isim' ? '✎ Ürün adını düzenle' : '✎ Açıklamayı düzenle';
+  const ta = document.getElementById('edit-input');
+  ta.value = cur;
+  ta.style.minHeight = field === 'isim' ? '60px' : '180px';
+  const oldWrap = document.getElementById('edit-old');
+  if (row.edits && row.edits[field]) {
+    oldWrap.innerHTML = `<b>İlk hali:</b> ${escape(row.edits[field].old)}`;
+    oldWrap.style.display = 'block';
+  } else { oldWrap.style.display = 'none'; }
+  document.getElementById('edit-overlay').classList.add('open');
+  document.getElementById('edit-modal').classList.add('open');
+  ta.focus();
+}
+
+function closeEdit() {
+  EDIT_CTX = null;
+  document.getElementById('edit-overlay').classList.remove('open');
+  document.getElementById('edit-modal').classList.remove('open');
+}
+
+async function addDescriptionImageUrlToRow(rowIndex) {
+  const row = ROWS.find(item => item.row_index === rowIndex);
+  if (!row) return;
+  const url = prompt('Açıklama görselinin doğrudan bağlantısı:');
+  if (!url) return;
+  const imageUrl = url.trim();
+  if (!/^https?:\/\//i.test(imageUrl)) {
+    toast('Geçerli bir http(s) görsel bağlantısı gir', true);
+    return;
+  }
+
+  const value = `${descriptionHtml(row.aciklama || '')}<p><img src="${escape(imageUrl)}" alt="Ürün açıklama görseli"></p>`;
+  toast('Görsel bağlantısı kaydediliyor…');
+  try {
+    const response = await fetch('/api/row/edit_text', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ row_index: rowIndex, field: 'aciklama', value })
+    });
+    const result = await response.json();
+    if (!response.ok || result.error) {
+      throw new Error(result.error || 'Açıklama kaydedilemedi');
+    }
+    const edits = Object.assign({}, row.edits || {});
+    edits.aciklama = {
+      old: result.old !== undefined ? result.old : row.aciklama,
+      new: result.value,
+      ts: Date.now()
+    };
+    applyRowUpdate(rowIndex, {
+      edits,
+      aciklama: result.value,
+      action: 'edit_aciklama'
+    });
+    toast('Görsel bağlantısı açıklamaya eklendi');
+  } catch (error) {
+    toast('Görsel bağlantısı eklenemedi: ' + error.message, true);
+  }
+}
+
+async function saveEdit() {
+  if (!EDIT_CTX) return;
+  const { rowIndex, field } = EDIT_CTX;
+  const value = document.getElementById('edit-input').value.trim();
+  const btn = document.getElementById('edit-save');
+  btn.disabled = true; btn.textContent = 'Kaydediliyor…';
+  try {
+    const r = await fetch('/api/row/edit_text', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({row_index: rowIndex, field, value})
+    }).then(r => r.json());
+    if (r.error) { toast('Hata: ' + r.error, true); return; }
+    if (r.changed) {
+      const row = ROWS.find(x => x.row_index === rowIndex);
+      const edits = Object.assign({}, row.edits || {});
+      edits[field] = { old: r.old, new: r.value, ts: Date.now() };
+      const patch = { edits, action: 'edit_' + field };
+      patch[field] = r.value;
+      applyRowUpdate(rowIndex, patch);
+      toast(field === 'isim' ? 'Ürün adı kaydedildi ✓' : 'Açıklama kaydedildi ✓');
+    } else {
+      toast('Değişiklik yok');
+    }
+    closeEdit();
+  } catch (e) { toast('Hata: ' + e, true); }
+  finally { btn.disabled = false; btn.textContent = 'Kaydet'; }
+}
+
+// ===== Değişiklikler çekmecesi =====
+let DESC_RANGE = null;
+
+function rememberDescriptionRange() {
+  const editor = document.getElementById('description-editor');
+  const selection = window.getSelection();
+  if (!editor || !selection || !selection.rangeCount) return;
+  const range = selection.getRangeAt(0);
+  if (editor.contains(range.commonAncestorContainer)) DESC_RANGE = range.cloneRange();
+}
+
+function editText(rowIndex, field) {
+  const row = ROWS.find(r => r.row_index === rowIndex);
+  if (!row) return;
+  EDIT_CTX = { rowIndex, field };
+  DESC_RANGE = null;
+  const isDescription = field === 'aciklama';
+  const textarea = document.getElementById('edit-input');
+  const editor = document.getElementById('description-editor');
+  const toolbar = document.getElementById('editor-toolbar');
+  const status = document.getElementById('editor-status');
+  document.getElementById('edit-title').textContent = isDescription
+    ? 'Açıklamayı düzenle'
+    : 'Ürün adını düzenle';
+  toolbar.hidden = !isDescription;
+  editor.hidden = !isDescription;
+  textarea.hidden = isDescription;
+  status.textContent = '';
+
+  if (isDescription) {
+    prepareDescriptionEditor(editor, row.aciklama || '');
+    editor.onkeyup = rememberDescriptionRange;
+    editor.onmouseup = rememberDescriptionRange;
+  } else {
+    textarea.value = row.isim || '';
+    textarea.style.minHeight = '64px';
+  }
+
+  const oldWrap = document.getElementById('edit-old');
+  if (row.edits && row.edits[field]) {
+    oldWrap.innerHTML = `<b>İlk hali:</b> ${escape(row.edits[field].old).slice(0, 1200)}`;
+    oldWrap.style.display = 'block';
+  } else {
+    oldWrap.style.display = 'none';
+  }
+  document.getElementById('edit-overlay').classList.add('open');
+  document.getElementById('edit-modal').classList.add('open');
+  setTimeout(() => (isDescription ? editor : textarea).focus(), 30);
+}
+
+function formatDescription(command) {
+  const editor = document.getElementById('description-editor');
+  editor.focus();
+  document.execCommand(command, false, null);
+  rememberDescriptionRange();
+}
+
+function insertDescriptionHtml(html) {
+  const editor = document.getElementById('description-editor');
+  editor.focus();
+  if (DESC_RANGE && editor.contains(DESC_RANGE.commonAncestorContainer)) {
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(DESC_RANGE);
+    document.execCommand('insertHTML', false, html);
+  } else {
+    editor.insertAdjacentHTML('beforeend', html);
+  }
+  rememberDescriptionRange();
+}
+
+function insertDescriptionLink() {
+  const url = prompt('Bağlantı adresi:');
+  if (!url || !/^https?:\/\//i.test(url.trim())) {
+    if (url) toast('Geçerli bir http(s) adresi gir', true);
+    return;
+  }
+  const editor = document.getElementById('description-editor');
+  editor.focus();
+  document.execCommand('createLink', false, url.trim());
+  [...editor.querySelectorAll(`a[href="${CSS.escape(url.trim())}"]`)].forEach(a => {
+    a.target = '_blank'; a.rel = 'noopener noreferrer';
+  });
+}
+
+function insertDescriptionImageUrl() {
+  const url = prompt('Görsel adresi:');
+  if (!url || !/^https?:\/\//i.test(url.trim())) {
+    if (url) toast('Geçerli bir görsel adresi gir', true);
+    return;
+  }
+  insertDescriptionHtml(`<p><img src="${escape(url.trim())}" alt="Ürün açıklama görseli"></p>`);
+}
+
+async function uploadDescriptionImage(input) {
+  const file = input.files[0];
+  if (!file || !EDIT_CTX || EDIT_CTX.field !== 'aciklama') return;
+  const status = document.getElementById('editor-status');
+  const fd = new FormData();
+  fd.append('row_index', EDIT_CTX.rowIndex);
+  fd.append('file', file);
+  input.disabled = true;
+  status.textContent = `Görsel yükleniyor: ${file.name}`;
+  try {
+    const response = await fetch('/api/description/image', { method: 'POST', body: fd });
+    const result = await response.json();
+    if (!response.ok || result.error) throw new Error(result.error || 'Yükleme başarısız');
+    insertDescriptionHtml(`<p><img src="${escape(result.preview_url || result.url)}"
+      data-source-url="${escape(result.url)}" alt="Ürün açıklama görseli"></p>`);
+    status.textContent = 'Görsel açıklamaya eklendi. Kalıcı olması için Kaydet butonuna bas.';
+  } catch (error) {
+    status.textContent = '';
+    toast('Görsel yüklenemedi: ' + error.message, true);
+  } finally {
+    input.disabled = false;
+    input.value = '';
+  }
+}
+
+async function addDescriptionImageToRow(rowIndex, input) {
+  const file = input.files[0];
+  const row = ROWS.find(item => item.row_index === rowIndex);
+  if (!file || !row) return;
+  input.disabled = true;
+  toast(`Açıklama görseli yükleniyor: ${file.name}`);
+  try {
+    const uploadData = new FormData();
+    uploadData.append('row_index', rowIndex);
+    uploadData.append('file', file);
+    const uploadResponse = await fetch('/api/description/image', {
+      method: 'POST', body: uploadData
+    });
+    const uploadResult = await uploadResponse.json();
+    if (!uploadResponse.ok || uploadResult.error) {
+      throw new Error(uploadResult.error || 'Görsel yüklenemedi');
+    }
+
+    const currentDescription = descriptionHtml(row.aciklama || '');
+    const imageHtml = `<p><img src="${escape(uploadResult.url)}" alt="Ürün açıklama görseli"></p>`;
+    const value = `${currentDescription}${imageHtml}`;
+    const saveResponse = await fetch('/api/row/edit_text', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ row_index: rowIndex, field: 'aciklama', value })
+    });
+    const saveResult = await saveResponse.json();
+    if (!saveResponse.ok || saveResult.error) {
+      throw new Error(saveResult.error || 'Açıklama kaydedilemedi');
+    }
+
+    const edits = Object.assign({}, row.edits || {});
+    edits.aciklama = {
+      old: saveResult.old !== undefined ? saveResult.old : row.aciklama,
+      new: saveResult.value,
+      ts: Date.now()
+    };
+    applyRowUpdate(rowIndex, {
+      edits,
+      aciklama: saveResult.value,
+      action: 'edit_aciklama'
+    });
+    toast('Görsel açıklamaya eklendi ve kaydedildi');
+  } catch (error) {
+    toast('Açıklama görseli eklenemedi: ' + error.message, true);
+  } finally {
+    input.disabled = false;
+    input.value = '';
+  }
+}
+
+async function saveEdit() {
+  if (!EDIT_CTX) return;
+  const { rowIndex, field } = EDIT_CTX;
+  const isDescription = field === 'aciklama';
+  const value = isDescription
+    ? descriptionEditorValue()
+    : document.getElementById('edit-input').value.trim();
+  const btn = document.getElementById('edit-save');
+  btn.disabled = true;
+  btn.textContent = 'Kaydediliyor…';
+  try {
+    const response = await fetch('/api/row/edit_text', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ row_index: rowIndex, field, value })
+    });
+    const result = await response.json();
+    if (!response.ok || result.error) throw new Error(result.error || 'Kaydetme başarısız');
+    if (result.changed) {
+      const row = ROWS.find(x => x.row_index === rowIndex);
+      const edits = Object.assign({}, row.edits || {});
+      edits[field] = { old: result.old, new: result.value, ts: Date.now() };
+      const patch = { edits, action: 'edit_' + field };
+      patch[field] = result.value;
+      applyRowUpdate(rowIndex, patch);
+      toast(isDescription ? 'Açıklama kaydedildi' : 'Ürün adı kaydedildi');
+    } else {
+      toast('Değişiklik yok');
+    }
+    closeEdit();
+  } catch (error) {
+    toast('Hata: ' + error.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Kaydet';
+  }
+}
+
+async function openChanges() {
+  document.getElementById('drawer-overlay').classList.add('open');
+  document.getElementById('drawer').classList.add('open');
+  document.getElementById('drawer-body').innerHTML =
+    '<div class="empty-msg">Yükleniyor…</div>';
+  try {
+    const d = await fetch('/api/changes').then(r => r.json());
+    CHG = { add: d.counts.add || 0, del: d.counts.delete || 0, edit: d.counts.edit || 0 };
+    updateSummary();
+    renderChanges(d);
+  } catch (e) {
+    document.getElementById('drawer-body').innerHTML =
+      '<div class="empty-msg">Yüklenemedi</div>';
+  }
+}
+function closeChanges() {
+  document.getElementById('drawer-overlay').classList.remove('open');
+  document.getElementById('drawer').classList.remove('open');
+}
+
+function renderChanges(d) {
+  const c = d.counts;
+  document.getElementById('drawer-summary').innerHTML = `
+    <span class="chg-badge add">+${c.add} görsel</span>
+    <span class="chg-badge del">−${c.delete} silme</span>
+    <span class="chg-badge edit">✎${c.edit} metin</span>
+    <span class="stat ok">✓${c.approve} onay</span>
+    <span class="stat">↕${c.reorder} sıralama</span>`;
+  const icons = { add_url:'➕', add_file:'➕', delete:'🗑️', approve:'✅',
+                  unapprove:'⚪', reorder:'↕️', edit_isim:'✏️', edit_aciklama:'📝' };
+  const names = { add_url:'URL ile görsel eklendi', add_file:'Dosya eklendi',
+                  delete:'Görsel silindi', approve:'Onaylandı', unapprove:'Onay kaldırıldı',
+                  reorder:'Sıralama değişti', edit_isim:'Ürün adı düzenlendi',
+                  edit_aciklama:'Açıklama düzenlendi' };
+  if (!d.feed.length) {
+    document.getElementById('drawer-body').innerHTML =
+      '<div class="empty-msg">Henüz değişiklik yok</div>';
+    return;
+  }
+  document.getElementById('drawer-body').innerHTML = d.feed.map(f => {
+    const lab = f.label || {};
+    const prod = escape(lab.isim || `row ${f.row_index}`).slice(0, 60);
+    const marka = lab.marka ? `<span style="color:#ffb88e">${escape(lab.marka)}</span> · ` : '';
+    let diff = '';
+    if (f.action.startsWith('edit_') && (f.old || f.new)) {
+      diff = `<div class="feed-sub"><span class="feed-diff-old">${escape(f.old).slice(0,80)}</span>
+              → <span class="feed-diff-new">${escape(f.new).slice(0,80)}</span></div>`;
+    } else if (f.source) {
+      diff = `<div class="feed-sub">${escape(f.source).slice(0,90)}</div>`;
+    }
+    return `<div class="feed-item" onclick="jumpToRow(${f.row_index})">
+      <span class="feed-icon">${icons[f.action] || '•'}</span>
+      <div class="feed-main">
+        <div class="feed-title">${names[f.action] || f.action}</div>
+        <div class="feed-sub">${marka}${prod}</div>
+        ${diff}
+      </div>
+      <span class="feed-time">${f.ts ? formatTime(f.ts) : ''}</span>
+    </div>`;
+  }).join('');
+}
+
+// Feed'den bir satıra atla: arama kutusuna row_index yaz + o kartı vurgula
+function jumpToRow(rowIndex) {
+  closeChanges();
+  document.getElementById('filter').value = 'all';
+  document.getElementById('brand-filter').value = '';
+  document.getElementById('search').value = String(rowIndex);
+  render();
+  setTimeout(() => {
+    const card = document.querySelector(`.card[data-row="${rowIndex}"]`);
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.style.outline = '2px solid #8eb8ff';
+      setTimeout(() => card.style.outline = '', 1500);
+    }
+  }, 80);
+}
+
+// ===== Tüm değişikliklerle Excel indir =====
+function exportFull() {
+  toast('Güncel Excel indiriliyor…');
+  const a = document.createElement('a');
+  a.href = '/api/export/full';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+async function toggleApprove(rowIndex, approved) {
+  try {
+    const r = await fetch('/api/row/approve', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({row_index: rowIndex, approved})
+    }).then(r => r.json());
+    if (r.error) { toast('Hata: ' + r.error, true); return; }
+    toast(approved ? '✓ Onaylandı' : 'Onay kaldırıldı');
+    applyRowUpdate(rowIndex, { approved, action: approved ? 'approve' : 'unapprove' });
+  } catch (e) { toast('Hata: ' + e, true); }
+}
+
+async function moveImage(rowIndex, idx, direction) {
+  const row = ROWS.find(r => r.row_index === rowIndex);
+  if (!row) return;
+  const fids = (row.images || []).map(im => im.file_id);
+  const target = idx + direction;
+  if (target < 0 || target >= fids.length) return;
+  // Yer değiştir
+  [fids[idx], fids[target]] = [fids[target], fids[idx]];
+  try {
+    const r = await fetch('/api/image/reorder', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({row_index: rowIndex, file_ids: fids})
+    }).then(r => r.json());
+    if (r.error) { toast('Sıralama hata: ' + r.error, true); return; }
+    if (target === 0 || idx === 0) toast('Ana görsel değişti ✓');
+    applyRowUpdate(rowIndex, { newValue: r.new_value, action: 'reorder' });
+  } catch (e) { toast('Hata: ' + e, true); }
+}
+
+async function deleteImage(rowIndex, fileId) {
+  if (!confirm('Bu görseli silmek istediğine emin misin?\n(Drive\'dan trash + Excel hücreden çıkarılır)')) return;
+  try {
+    const r = await fetch('/api/image/delete', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({row_index: rowIndex, file_id: fileId})
+    }).then(r => r.json());
+    if (r.error) { toast('Hata: ' + r.error, true); return; }
+    toast(`Silindi (Drive ${r.drive_trashed?'✓':'✗'}, Excel ${r.excel_changed?'✓':'—'})`);
+    applyRowUpdate(rowIndex, { newValue: r.new_value, action: 'delete' });
+  } catch (e) { toast('Hata: ' + e, true); }
+}
+
+async function addUrl(rowIndex) {
+  const inp = document.getElementById(`add-url-${rowIndex}`);
+  const url = inp.value.trim();
+  if (!url) { toast('URL boş', true); return; }
+  inp.disabled = true;
+  toast('Yükleniyor…');
+  try {
+    const r = await fetch('/api/image/add_url', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({row_index: rowIndex, url, replace: false})
+    }).then(r => r.json());
+    if (r.error) { toast('Hata: ' + r.error, true); return; }
+    toast('Eklendi ✓');
+    inp.value = '';
+    applyRowUpdate(rowIndex, { newValue: r.new_value, action: 'add_url' });
+    // Focus'u geri ver ki birden fazla link arka arkaya eklenebilsin
+    setTimeout(() => {
+      const refreshed = document.getElementById(`add-url-${rowIndex}`);
+      if (refreshed) refreshed.focus();
+    }, 50);
+  } catch (e) { toast('Hata: ' + e, true); }
+  finally { inp.disabled = false; }
+}
+
+async function addFile(rowIndex, input) {
+  const file = input.files[0];
+  if (!file) return;
+  toast(`Yükleniyor: ${file.name}…`);
+  const fd = new FormData();
+  fd.append('row_index', rowIndex);
+  fd.append('file', file);
+  // replace YOK — her zaman append
+  try {
+    const r = await fetch('/api/image/add_file', {method: 'POST', body: fd}).then(r => r.json());
+    if (r.error) { toast('Hata: ' + r.error, true); input.value = ''; return; }
+    toast('Eklendi ✓');
+    input.value = '';
+    applyRowUpdate(rowIndex, { newValue: r.new_value, action: 'add_file' });
+  } catch (e) { toast('Hata: ' + e, true); input.value = ''; }
+}
+
+function resetAndRender() {
+  visibleCount = PAGE_SIZE;
+  render();
+}
+
+document.getElementById('filter').addEventListener('change', resetAndRender);
+document.getElementById('brand-filter').addEventListener('change', resetAndRender);
+document.getElementById('search').addEventListener('input', resetAndRender);
+
+// Klavye kısayolları: Esc kapat, Ctrl/Cmd+Enter modal kaydet
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (EDIT_CTX) closeEdit();
+    else if (document.getElementById('drawer').classList.contains('open')) closeChanges();
+    else document.getElementById('lb').classList.remove('open');
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && EDIT_CTX) {
+    e.preventDefault(); saveEdit();
+  }
+});
+
+loadAll();
+</script>
+</body>
+</html>

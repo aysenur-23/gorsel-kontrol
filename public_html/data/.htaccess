@@ -1,0 +1,3 @@
+# Bu klasördeki HİÇBİR dosyaya doğrudan web erişimi yok (kimlik, token, veri).
+Require all denied
+Deny from all

@@ -1,0 +1,85 @@
+# Google OAuth — KESİNLİKLE COMMIT ETME
+credentials.json
+token.json
+**/credentials.json
+**/token.json
+
+# Excel ve yedek
+*.xlsx
+*.xlsx.tmp
+*_backup.xlsx
+
+# Runtime çıktıları
+downloaded_images/
+review/*.json
+review/*.html
+errors.log
+progress.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+
+# Sanal ortam ve env
+.env
+**/.env
+.venv/
+venv/
+env/
+
+# Local caches, uploads, and generated reports
+_img_cache/
+_ui_upload_tmp/
+.claude/
+_audit/
+_audit_cache/
+_bataryasan_compare/
+exports/
+public_html/vendor/
+public_html/uploads/
+*.log
+*.zip
+*.corrupt
+*_cache.json
+*_report.json
+search_results.json
+descriptions_cache.json
+gemini_audit.json
+image_audit.json
+actions_log.json
+approvals.json
+decisions.json
+text_edits.json
+drive_orphans.json
+duplicate_images_report.json
+phash_report.json
+_accepted_phash_cache.json
+bataryasan_fix_log.json
+cleanup_log.json
+_drive_inventory.json
+_deep_*
+_mopup_*
+_orch_*
+_pipeline_*
+_pw_*
+_search*_log.txt
+_desc_log.txt
+_review_ui_*.log
+_ui_*.log
+_ui_*.txt
+excel_data_summary.txt
+*.csv
+GRP-*.jpg
+GRP-*.webp
+image_1080.webp
+public_html/data/*.json
+
+# IDE
+.vscode/
+.idea/
+*.swp
+.DS_Store
