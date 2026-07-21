@@ -273,6 +273,17 @@ function handle_image_add_url(): void {
 
     try {
         $driveUrl = drive_upload($tmp, $fname);
+    } catch (Throwable $e) {
+        if (str_contains($e->getMessage(), 'Drive public link verification failed')) {
+            @unlink($tmp);
+            json_out([
+                'error' => 'Drive bağlantısı doğrulanamadı; Excel güncellenmedi.',
+                'warning' => 'Excel hatası mevcut. Düzenlemeye devam etmeyiniz.',
+                'blocking_error' => true,
+                'details' => mb_substr($e->getMessage(), 0, 200),
+            ], 502);
+        }
+        throw $e;
     } finally {
         @unlink($tmp);
     }
@@ -309,6 +320,17 @@ function handle_image_add_file(): void {
 
     try {
         $driveUrl = drive_upload($tmp, $fname);
+    } catch (Throwable $e) {
+        if (str_contains($e->getMessage(), 'Drive public link verification failed')) {
+            @unlink($tmp);
+            json_out([
+                'error' => 'Drive bağlantısı doğrulanamadı; Excel güncellenmedi.',
+                'warning' => 'Excel hatası mevcut. Düzenlemeye devam etmeyiniz.',
+                'blocking_error' => true,
+                'details' => mb_substr($e->getMessage(), 0, 200),
+            ], 502);
+        }
+        throw $e;
     } finally {
         @unlink($tmp);
     }

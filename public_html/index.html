@@ -1223,6 +1223,16 @@ async function deleteImage(rowIndex, fileId) {
   } catch (e) { toast('Hata: ' + e, true); }
 }
 
+function handleImageUploadError(result) {
+  if (!result || !result.error) return false;
+  const message = result.blocking_error
+    ? `${result.error}\n\n${result.warning || 'Excel hatası mevcut. Düzenlemeye devam etmeyiniz.'}`
+    : `Hata: ${result.error}`;
+  toast(message.replace(/\n+/g, ' '), true);
+  if (result.blocking_error) window.alert(message);
+  return true;
+}
+
 async function addUrl(rowIndex) {
   const inp = document.getElementById(`add-url-${rowIndex}`);
   const url = inp.value.trim();
@@ -1234,7 +1244,7 @@ async function addUrl(rowIndex) {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify({row_index: rowIndex, url, replace: false})
     }).then(r => r.json());
-    if (r.error) { toast('Hata: ' + r.error, true); return; }
+    if (handleImageUploadError(r)) return;
     toast('Eklendi ✓');
     inp.value = '';
     applyRowUpdate(rowIndex, { newValue: r.new_value, action: 'add_url' });
@@ -1257,7 +1267,7 @@ async function addFile(rowIndex, input) {
   // replace YOK — her zaman append
   try {
     const r = await fetch('/api/image/add_file', {method: 'POST', body: fd}).then(r => r.json());
-    if (r.error) { toast('Hata: ' + r.error, true); input.value = ''; return; }
+    if (handleImageUploadError(r)) { input.value = ''; return; }
     toast('Eklendi ✓');
     input.value = '';
     applyRowUpdate(rowIndex, { newValue: r.new_value, action: 'add_file' });

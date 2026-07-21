@@ -14,6 +14,10 @@ import config
 SCOPES = ["https://www.googleapis.com/auth/drive"]
 
 _service = None
+
+
+class PublicImageVerificationError(RuntimeError):
+    """Raised when a newly uploaded Drive image is not publicly reachable."""
 _folder_id = None
 
 
@@ -120,7 +124,9 @@ def verify_public_image(file_id: str, attempts: int = 5) -> str:
         if attempt < attempts - 1:
             time.sleep(min(2 ** attempt, 8))
 
-    raise RuntimeError(f"Drive public link verification failed: {last_error}")
+    raise PublicImageVerificationError(
+        f"Drive public link verification failed: {last_error}"
+    )
 
 
 def upload_image(local_path: str, filename: str) -> str:

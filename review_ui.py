@@ -492,6 +492,15 @@ def api_image_add_url():
         with open(tmp_path, "wb") as f:
             f.write(data_bytes)
         drive_url = drive_manager.upload_image(tmp_path, fname)
+    except drive_manager.PublicImageVerificationError as e:
+        import traceback as _tb
+        print(f"  [add_url doğrulama hatası] row={ridx} {src_url[:120]}\n{_tb.format_exc()}")
+        return jsonify({
+            "error": "Drive bağlantısı doğrulanamadı; Excel güncellenmedi.",
+            "warning": "Excel hatası mevcut. Düzenlemeye devam etmeyiniz.",
+            "blocking_error": True,
+            "details": str(e)[:200],
+        }), 502
     except Exception as e:
         import traceback as _tb
         print(f"  [add_url Drive yükleme hatası] row={ridx} {src_url[:120]}\n{_tb.format_exc()}")
@@ -564,6 +573,15 @@ def api_image_add_file():
 
     try:
         drive_url = drive_manager.upload_image(tmp_path, fname)
+    except drive_manager.PublicImageVerificationError as e:
+        import traceback as _tb
+        print(f"  [add_file doğrulama hatası] row={ridx} {orig_name[:80]}\n{_tb.format_exc()}")
+        return jsonify({
+            "error": "Drive bağlantısı doğrulanamadı; Excel güncellenmedi.",
+            "warning": "Excel hatası mevcut. Düzenlemeye devam etmeyiniz.",
+            "blocking_error": True,
+            "details": str(e)[:200],
+        }), 502
     except Exception as e:
         import traceback as _tb
         print(f"  [add_file Drive yükleme hatası] row={ridx} {orig_name[:80]}\n{_tb.format_exc()}")
