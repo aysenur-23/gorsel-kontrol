@@ -2,6 +2,7 @@ import os
 import json
 import socket
 import time
+import requests
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from googleapiclient.errors import HttpError
@@ -83,34 +84,62 @@ def _retry_call(fn, what: str, attempts: int = 3):
     raise last_exc
 
 
-def upload_image(local_path: str, filename: str) -> str:
-    """Upload image to Drive, return direct view link.
+def verify_public_image(file_id: str, attempts: int = 5) -> str:
+    """Return the first anonymously accessible image URL for a Drive file."""
+    urls = [
+        f"https://drive.google.com/uc?export=view&id={file_id}",
+        f"https://drive.google.com/thumbnail?id={file_id}&sz=w2000",
+    ]
+    last_error = "public link not ready"
 
-    Overwrite semantics: any existing files with the same name in the target
-    folder are trashed first so a re-run replaces stale uploads instead of
-    silently returning the old (possibly wrong) file_id.
+    for attempt in range(attempts):
+        for url in urls:
+            try:
+                with requests.get(
+                    url,
+                    headers={"User-Agent": "Mozilla/5.0"},
+                    allow_redirects=True,
+                    stream=True,
+                    timeout=(10, 25),
+                ) as response:
+                    content_type = (response.headers.get("Content-Type") or "").lower()
+                    first_chunk = next(response.iter_content(chunk_size=2048), b"")
+                    if (
+                        response.status_code == 200
+                        and content_type.startswith("image/")
+                        and len(first_chunk) >= 500
+                    ):
+                        return url
+                    last_error = (
+                        f"status={response.status_code}, type={content_type or '-'}, "
+                        f"bytes={len(first_chunk)}"
+                    )
+            except requests.RequestException as exc:
+                last_error = str(exc)[:180]
+
+        if attempt < attempts - 1:
+            time.sleep(min(2 ** attempt, 8))
+
+    raise RuntimeError(f"Drive public link verification failed: {last_error}")
+
+
+def upload_image(local_path: str, filename: str) -> str:
+    """Upload an image and return a verified anonymous view link.
+
+    Existing same-name files remain available until the new file passes the
+    anonymous HTTP check. Callers can write the returned URL to Excel knowing
+    that it is already reachable without a Google session.
     """
     service = get_service()
     folder_id = get_or_create_folder(config.DRIVE_FOLDER_NAME)
 
-    # Trash any existing files with this name in the folder
+    # Keep existing files until the replacement is verified.
     safe_name = filename.replace("'", "\\'")
     query = f"name='{safe_name}' and '{folder_id}' in parents and trashed=false"
     existing = _retry_call(
         lambda: service.files().list(q=query, fields="files(id, name)").execute(),
         "duplicate-check",
     ).get("files", [])
-    for old in existing:
-        try:
-            _retry_call(
-                lambda fid=old["id"]: service.files().update(
-                    fileId=fid, body={"trashed": True}
-                ).execute(),
-                "trash-old",
-            )
-        except Exception as e:
-            print(f"  Eski Drive dosyası ({filename}) trash atılamadı: {e}")
-
     file_metadata = {"name": filename, "parents": [folder_id]}
     media = MediaFileUpload(local_path, resumable=True)
     file = _retry_call(
@@ -130,7 +159,32 @@ def upload_image(local_path: str, filename: str) -> str:
         "permission",
     )
 
-    return f"https://drive.google.com/uc?id={file_id}"
+    try:
+        public_url = verify_public_image(file_id)
+    except Exception:
+        try:
+            _retry_call(
+                lambda: service.files().update(
+                    fileId=file_id, body={"trashed": True}
+                ).execute(),
+                "trash-unverified",
+            )
+        except Exception:
+            pass
+        raise
+
+    for old in existing:
+        try:
+            _retry_call(
+                lambda fid=old["id"]: service.files().update(
+                    fileId=fid, body={"trashed": True}
+                ).execute(),
+                "trash-old",
+            )
+        except Exception as e:
+            print(f"  Eski Drive dosyası ({filename}) trash atılamadı: {e}")
+
+    return public_url
 
 
 def upload_images_for_group(group_id: str, local_paths: list[str]) -> list[str]:

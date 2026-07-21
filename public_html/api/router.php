@@ -23,7 +23,6 @@ try {
         case 'decision':        return handle_decision();
         case 'row/approve':     return handle_approve();
         case 'row/edit_text':   return handle_edit_text();
-        case 'description/image': return handle_description_image();
         case 'image/delete':    return handle_image_delete();
         case 'image/add_url':   return handle_image_add_url();
         case 'image/add_file':  return handle_image_add_file();
@@ -198,50 +197,6 @@ function handle_edit_text(): void {
     excel_write_cell($ri, $value, $cols[$field]);
     append_action($ri, 'edit_' . $field, ['old' => mb_substr($cur, 0, 200), 'new' => mb_substr($value, 0, 200)]);
     json_out(['ok' => true, 'changed' => true, 'value' => $value, 'old' => $edits[$key][$field]['old']]);
-}
-
-function handle_description_image(): void {
-    $ri = (int)($_POST['row_index'] ?? 0);
-    if (!$ri || empty($_FILES['file'])) json_err('row_index ve file gerekli');
-
-    $f = $_FILES['file'];
-    if (($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-        json_err('yukleme hatasi: ' . ($f['error'] ?? 'bilinmeyen'));
-    }
-
-    $ext = strtolower(pathinfo($f['name'] ?? 'description-image', PATHINFO_EXTENSION));
-    if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true)) {
-        json_err('Sadece JPG, PNG, WEBP veya GIF yuklenebilir');
-    }
-
-    $stamp = (int) round(microtime(true) * 1000);
-    $fname = "desc_row{$ri}_{$stamp}.{$ext}";
-    $tmp = UPLOAD_TMP . '/' . $fname;
-    if (!move_uploaded_file($f['tmp_name'], $tmp)) json_err('gecici dosya kaydedilemedi', 500);
-
-    $size = @filesize($tmp) ?: 0;
-    if ($size < 500) {
-        @unlink($tmp);
-        json_err('Dosya cok kucuk (<500B)');
-    }
-    if ($size > 12 * 1024 * 1024) {
-        @unlink($tmp);
-        json_err('Dosya 12 MB sinirini asiyor');
-    }
-
-    try {
-        $driveUrl = drive_upload($tmp, $fname);
-    } finally {
-        @unlink($tmp);
-    }
-
-    $fid = drive_id_from_url($driveUrl);
-    json_out([
-        'ok' => true,
-        'url' => $driveUrl,
-        'file_id' => $fid,
-        'preview_url' => $fid ? '/api/img/' . $fid : $driveUrl,
-    ]);
 }
 
 function handle_image_delete(): void {

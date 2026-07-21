@@ -318,7 +318,6 @@ body { background: #171a1f; }
                     padding: 10px 12px; border-bottom: 1px solid #303640; }
 .description-head strong { font-size: 12px; color: #aeb9c8; }
 .description-actions { display: flex; align-items: center; gap: 7px; }
-.description-actions input[type="file"] { display: none; }
 .description-preview { min-height: 120px; max-height: 320px; overflow: auto; padding: 16px;
                        color: #dbe3ee; line-height: 1.65; font-size: 13px; }
 .description-preview > :first-child { margin-top: 0; }
@@ -340,14 +339,12 @@ body { background: #171a1f; }
 }
 .editor-toolbar button:hover, .editor-toolbar label:hover { background: #303844; border-color: #596575; }
 .editor-toolbar .divider { width: 1px; height: 24px; background: #39404a; margin: 0 2px; }
-.editor-toolbar input[type="file"] { display: none; }
 .rich-editor { width: 100%; min-height: 340px; max-height: 54vh; overflow: auto;
                background: #15171a; color: #e6e6e6; border: 1px solid #4a5260;
                border-radius: 6px; padding: 16px; font-size: 14px; line-height: 1.6; }
 .rich-editor:focus { outline: 2px solid #5578a8; outline-offset: 1px; }
 .rich-editor img { display: block; max-width: 100%; height: auto; margin: 14px auto; border-radius: 6px; }
 .rich-editor a { color: #8eb8ff; }
-.editor-status { min-height: 18px; margin-top: 7px; color: #8a929c; font-size: 11px; }
 
 @media (max-width: 900px) {
   .product-layout { grid-template-columns: 1fr; gap: 20px; }
@@ -434,15 +431,9 @@ body { background: #171a1f; }
       <button type="button" title="Madde listesi" onclick="formatDescription('insertUnorderedList')">&#8226; Liste</button>
       <button type="button" title="Numarali liste" onclick="formatDescription('insertOrderedList')">1. Liste</button>
       <button type="button" title="Baglanti ekle" onclick="insertDescriptionLink()">Baglanti</button>
-      <span class="divider"></span>
-      <label for="description-image-file" title="Bilgisayardan gorsel yukle">Gorsel yukle</label>
-      <input type="file" id="description-image-file" accept="image/jpeg,image/png,image/webp,image/gif"
-             onchange="uploadDescriptionImage(this)">
-      <button type="button" title="Gorsel adresi ekle" onclick="insertDescriptionImageUrl()">Gorsel URL</button>
     </div>
     <textarea id="edit-input" spellcheck="false"></textarea>
     <div id="description-editor" class="rich-editor" contenteditable="true" spellcheck="true" hidden></div>
-    <div class="editor-status" id="editor-status"></div>
     <div class="edit-old" id="edit-old" style="display:none"></div>
   </div>
   <div class="modal-foot">
@@ -796,13 +787,6 @@ function productRowHtml(r) {
           <div class="description-head">
             <strong>Açıklama ${descEdited}</strong>
             <div class="description-actions">
-              <button class="icon-btn" title="Açıklamaya görsel ekle"
-                      onclick="document.getElementById('desc-file-${r.row_index}').click()">+ Görsel ekle</button>
-              <input type="file" id="desc-file-${r.row_index}"
-                     accept="image/jpeg,image/png,image/webp,image/gif"
-                     onchange="addDescriptionImageToRow(${r.row_index}, this)">
-              <button class="icon-btn" title="Görsel bağlantısını açıklamaya ekle"
-                      onclick="addDescriptionImageUrlToRow(${r.row_index})">+ Görsel URL</button>
               <button class="icon-btn" title="Açıklamayı düzenle" onclick="editText(${r.row_index}, 'aciklama')">Düzenle</button>
             </div>
           </div>
@@ -993,25 +977,6 @@ async function exportApproved() {
 
 // ===== Metin (ürün adı / açıklama) düzenleme =====
 let EDIT_CTX = null;
-function editText(rowIndex, field) {
-  const row = ROWS.find(r => r.row_index === rowIndex);
-  if (!row) return;
-  EDIT_CTX = { rowIndex, field };
-  const cur = field === 'isim' ? (row.isim || '') : (row.aciklama || '');
-  document.getElementById('edit-title').textContent =
-    field === 'isim' ? '✎ Ürün adını düzenle' : '✎ Açıklamayı düzenle';
-  const ta = document.getElementById('edit-input');
-  ta.value = cur;
-  ta.style.minHeight = field === 'isim' ? '60px' : '180px';
-  const oldWrap = document.getElementById('edit-old');
-  if (row.edits && row.edits[field]) {
-    oldWrap.innerHTML = `<b>İlk hali:</b> ${escape(row.edits[field].old)}`;
-    oldWrap.style.display = 'block';
-  } else { oldWrap.style.display = 'none'; }
-  document.getElementById('edit-overlay').classList.add('open');
-  document.getElementById('edit-modal').classList.add('open');
-  ta.focus();
-}
 
 function closeEdit() {
   EDIT_CTX = null;
@@ -1019,74 +984,7 @@ function closeEdit() {
   document.getElementById('edit-modal').classList.remove('open');
 }
 
-async function addDescriptionImageUrlToRow(rowIndex) {
-  const row = ROWS.find(item => item.row_index === rowIndex);
-  if (!row) return;
-  const url = prompt('Açıklama görselinin doğrudan bağlantısı:');
-  if (!url) return;
-  const imageUrl = url.trim();
-  if (!/^https?:\/\//i.test(imageUrl)) {
-    toast('Geçerli bir http(s) görsel bağlantısı gir', true);
-    return;
-  }
-
-  const value = `${descriptionHtml(row.aciklama || '')}<p><img src="${escape(imageUrl)}" alt="Ürün açıklama görseli"></p>`;
-  toast('Görsel bağlantısı kaydediliyor…');
-  try {
-    const response = await fetch('/api/row/edit_text', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ row_index: rowIndex, field: 'aciklama', value })
-    });
-    const result = await response.json();
-    if (!response.ok || result.error) {
-      throw new Error(result.error || 'Açıklama kaydedilemedi');
-    }
-    const edits = Object.assign({}, row.edits || {});
-    edits.aciklama = {
-      old: result.old !== undefined ? result.old : row.aciklama,
-      new: result.value,
-      ts: Date.now()
-    };
-    applyRowUpdate(rowIndex, {
-      edits,
-      aciklama: result.value,
-      action: 'edit_aciklama'
-    });
-    toast('Görsel bağlantısı açıklamaya eklendi');
-  } catch (error) {
-    toast('Görsel bağlantısı eklenemedi: ' + error.message, true);
-  }
-}
-
-async function saveEdit() {
-  if (!EDIT_CTX) return;
-  const { rowIndex, field } = EDIT_CTX;
-  const value = document.getElementById('edit-input').value.trim();
-  const btn = document.getElementById('edit-save');
-  btn.disabled = true; btn.textContent = 'Kaydediliyor…';
-  try {
-    const r = await fetch('/api/row/edit_text', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({row_index: rowIndex, field, value})
-    }).then(r => r.json());
-    if (r.error) { toast('Hata: ' + r.error, true); return; }
-    if (r.changed) {
-      const row = ROWS.find(x => x.row_index === rowIndex);
-      const edits = Object.assign({}, row.edits || {});
-      edits[field] = { old: r.old, new: r.value, ts: Date.now() };
-      const patch = { edits, action: 'edit_' + field };
-      patch[field] = r.value;
-      applyRowUpdate(rowIndex, patch);
-      toast(field === 'isim' ? 'Ürün adı kaydedildi ✓' : 'Açıklama kaydedildi ✓');
-    } else {
-      toast('Değişiklik yok');
-    }
-    closeEdit();
-  } catch (e) { toast('Hata: ' + e, true); }
-  finally { btn.disabled = false; btn.textContent = 'Kaydet'; }
-}
-
-// ===== Değişiklikler çekmecesi =====
+// ===== Zengin açıklama düzenleyici =====
 let DESC_RANGE = null;
 
 function rememberDescriptionRange() {
@@ -1106,14 +1004,12 @@ function editText(rowIndex, field) {
   const textarea = document.getElementById('edit-input');
   const editor = document.getElementById('description-editor');
   const toolbar = document.getElementById('editor-toolbar');
-  const status = document.getElementById('editor-status');
   document.getElementById('edit-title').textContent = isDescription
     ? 'Açıklamayı düzenle'
     : 'Ürün adını düzenle';
   toolbar.hidden = !isDescription;
   editor.hidden = !isDescription;
   textarea.hidden = isDescription;
-  status.textContent = '';
 
   if (isDescription) {
     prepareDescriptionEditor(editor, row.aciklama || '');
@@ -1143,20 +1039,6 @@ function formatDescription(command) {
   rememberDescriptionRange();
 }
 
-function insertDescriptionHtml(html) {
-  const editor = document.getElementById('description-editor');
-  editor.focus();
-  if (DESC_RANGE && editor.contains(DESC_RANGE.commonAncestorContainer)) {
-    const selection = window.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(DESC_RANGE);
-    document.execCommand('insertHTML', false, html);
-  } else {
-    editor.insertAdjacentHTML('beforeend', html);
-  }
-  rememberDescriptionRange();
-}
-
 function insertDescriptionLink() {
   const url = prompt('Bağlantı adresi:');
   if (!url || !/^https?:\/\//i.test(url.trim())) {
@@ -1169,90 +1051,6 @@ function insertDescriptionLink() {
   [...editor.querySelectorAll(`a[href="${CSS.escape(url.trim())}"]`)].forEach(a => {
     a.target = '_blank'; a.rel = 'noopener noreferrer';
   });
-}
-
-function insertDescriptionImageUrl() {
-  const url = prompt('Görsel adresi:');
-  if (!url || !/^https?:\/\//i.test(url.trim())) {
-    if (url) toast('Geçerli bir görsel adresi gir', true);
-    return;
-  }
-  insertDescriptionHtml(`<p><img src="${escape(url.trim())}" alt="Ürün açıklama görseli"></p>`);
-}
-
-async function uploadDescriptionImage(input) {
-  const file = input.files[0];
-  if (!file || !EDIT_CTX || EDIT_CTX.field !== 'aciklama') return;
-  const status = document.getElementById('editor-status');
-  const fd = new FormData();
-  fd.append('row_index', EDIT_CTX.rowIndex);
-  fd.append('file', file);
-  input.disabled = true;
-  status.textContent = `Görsel yükleniyor: ${file.name}`;
-  try {
-    const response = await fetch('/api/description/image', { method: 'POST', body: fd });
-    const result = await response.json();
-    if (!response.ok || result.error) throw new Error(result.error || 'Yükleme başarısız');
-    insertDescriptionHtml(`<p><img src="${escape(result.preview_url || result.url)}"
-      data-source-url="${escape(result.url)}" alt="Ürün açıklama görseli"></p>`);
-    status.textContent = 'Görsel açıklamaya eklendi. Kalıcı olması için Kaydet butonuna bas.';
-  } catch (error) {
-    status.textContent = '';
-    toast('Görsel yüklenemedi: ' + error.message, true);
-  } finally {
-    input.disabled = false;
-    input.value = '';
-  }
-}
-
-async function addDescriptionImageToRow(rowIndex, input) {
-  const file = input.files[0];
-  const row = ROWS.find(item => item.row_index === rowIndex);
-  if (!file || !row) return;
-  input.disabled = true;
-  toast(`Açıklama görseli yükleniyor: ${file.name}`);
-  try {
-    const uploadData = new FormData();
-    uploadData.append('row_index', rowIndex);
-    uploadData.append('file', file);
-    const uploadResponse = await fetch('/api/description/image', {
-      method: 'POST', body: uploadData
-    });
-    const uploadResult = await uploadResponse.json();
-    if (!uploadResponse.ok || uploadResult.error) {
-      throw new Error(uploadResult.error || 'Görsel yüklenemedi');
-    }
-
-    const currentDescription = descriptionHtml(row.aciklama || '');
-    const imageHtml = `<p><img src="${escape(uploadResult.url)}" alt="Ürün açıklama görseli"></p>`;
-    const value = `${currentDescription}${imageHtml}`;
-    const saveResponse = await fetch('/api/row/edit_text', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ row_index: rowIndex, field: 'aciklama', value })
-    });
-    const saveResult = await saveResponse.json();
-    if (!saveResponse.ok || saveResult.error) {
-      throw new Error(saveResult.error || 'Açıklama kaydedilemedi');
-    }
-
-    const edits = Object.assign({}, row.edits || {});
-    edits.aciklama = {
-      old: saveResult.old !== undefined ? saveResult.old : row.aciklama,
-      new: saveResult.value,
-      ts: Date.now()
-    };
-    applyRowUpdate(rowIndex, {
-      edits,
-      aciklama: saveResult.value,
-      action: 'edit_aciklama'
-    });
-    toast('Görsel açıklamaya eklendi ve kaydedildi');
-  } catch (error) {
-    toast('Açıklama görseli eklenemedi: ' + error.message, true);
-  } finally {
-    input.disabled = false;
-    input.value = '';
-  }
 }
 
 async function saveEdit() {

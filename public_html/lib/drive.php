@@ -100,9 +100,49 @@ function drive_retry(callable $fn, string $what, int $attempts = 3) {
     throw $lastErr;
 }
 
+function drive_verify_public_image(string $fileId, int $attempts = 5): string {
+    $urls = [
+        "https://drive.google.com/uc?export=view&id=$fileId",
+        "https://drive.google.com/thumbnail?id=$fileId&sz=w2000",
+    ];
+    $lastError = 'public link not ready';
+    $caBundle = __DIR__ . '/cacert.pem';
+
+    for ($attempt = 0; $attempt < $attempts; $attempt++) {
+        foreach ($urls as $url) {
+            $ch = curl_init($url);
+            $options = [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_TIMEOUT => 25,
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0'],
+            ];
+            if (is_file($caBundle)) $options[CURLOPT_CAINFO] = $caBundle;
+            curl_setopt_array($ch, $options);
+            $body = curl_exec($ch);
+            $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $contentType = strtolower((string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE));
+            $curlError = curl_error($ch);
+            curl_close($ch);
+
+            if ($body !== false && $status === 200 && str_starts_with($contentType, 'image/') && strlen($body) >= 500) {
+                return $url;
+            }
+            $lastError = $curlError !== ''
+                ? $curlError
+                : "status=$status, type=" . ($contentType ?: '-') . ', bytes=' . strlen((string)$body);
+        }
+
+        if ($attempt < $attempts - 1) sleep(min(2 ** $attempt, 8));
+    }
+
+    throw new RuntimeException('Drive public link verification failed: ' . $lastError);
+}
+
 /**
- * Yerel dosyayı Drive'a yükle → görüntüleme linki döndür.
- * Aynı isimli eski dosyalar önce çöpe atılır (upload_image ile aynı semantik).
+ * Yerel dosyayı Drive'a yükle ve anonim açıldığı doğrulanan linki döndür.
+ * Aynı isimli eski dosyalar yeni dosya doğrulanana kadar korunur.
  */
 function drive_upload(string $localPath, string $filename): string {
     $svc = drive_service();
@@ -111,12 +151,6 @@ function drive_upload(string $localPath, string $filename): string {
     $safe = str_replace("'", "\\'", $filename);
     $q = "name='$safe' and '$folderId' in parents and trashed=false";
     $existing = drive_retry(fn() => $svc->files->listFiles(['q' => $q, 'fields' => 'files(id,name)']), 'dup-check')->getFiles();
-    foreach ($existing as $old) {
-        try {
-            drive_retry(fn() => $svc->files->update($old->getId(), new DriveFile(['trashed' => true])), 'trash-old');
-        } catch (Exception $e) { /* yoksay */ }
-    }
-
     $meta = new DriveFile(['name' => $filename, 'parents' => [$folderId]]);
     $content = file_get_contents($localPath);
     $mime = mime_content_type($localPath) ?: 'image/jpeg';
@@ -128,7 +162,22 @@ function drive_upload(string $localPath, string $filename): string {
     // Herkese açık okuma
     drive_retry(fn() => $svc->permissions->create($fileId, new Permission(['type' => 'anyone', 'role' => 'reader'])), 'perm');
 
-    return "https://drive.google.com/uc?id=$fileId";
+    try {
+        $publicUrl = drive_verify_public_image($fileId);
+    } catch (Throwable $e) {
+        try {
+            drive_retry(fn() => $svc->files->update($fileId, new DriveFile(['trashed' => true])), 'trash-unverified');
+        } catch (Throwable $cleanupError) { /* yoksay */ }
+        throw $e;
+    }
+
+    foreach ($existing as $old) {
+        try {
+            drive_retry(fn() => $svc->files->update($old->getId(), new DriveFile(['trashed' => true])), 'trash-old');
+        } catch (Throwable $e) { /* yoksay */ }
+    }
+
+    return $publicUrl;
 }
 
 function drive_trash(string $fileId): void {

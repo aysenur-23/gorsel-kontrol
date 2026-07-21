@@ -496,6 +496,11 @@ def api_image_add_url():
         import traceback as _tb
         print(f"  [add_url Drive yükleme hatası] row={ridx} {src_url[:120]}\n{_tb.format_exc()}")
         return jsonify({"error": f"Drive yükleme hatası: {str(e)[:200]}"}), 500
+    finally:
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
 
     # 4) Excel update
     current = _read_excel_cell(ridx)
@@ -551,6 +556,10 @@ def api_image_add_file():
     tmp_path = os.path.join(_UPLOAD_TMP_DIR, fname)
     f.save(tmp_path)
     if os.path.getsize(tmp_path) < 500:
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
         return jsonify({"error": "Dosya çok küçük (<500B)"}), 400
 
     try:
@@ -559,6 +568,11 @@ def api_image_add_file():
         import traceback as _tb
         print(f"  [add_file Drive yükleme hatası] row={ridx} {orig_name[:80]}\n{_tb.format_exc()}")
         return jsonify({"error": f"Drive yükleme hatası: {str(e)[:200]}"}), 500
+    finally:
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
 
     current = _read_excel_cell(ridx)
     trashed_old = []
@@ -584,66 +598,6 @@ def api_image_add_file():
     return jsonify({
         "ok": True, "drive_url": drive_url, "file_id": new_fid,
         "new_value": new_value, "trashed_old": trashed_old,
-    })
-
-
-@app.route("/api/description/image", methods=["POST"])
-def api_description_image():
-    """Upload an image for use inside a product description.
-
-    Unlike /api/image/add_file, this endpoint does not modify the product
-    gallery column. The returned public URL is inserted into description HTML
-    by the editor and persisted when the description is saved.
-    """
-    import time as _time
-
-    row_idx = request.form.get("row_index")
-    uploaded = request.files.get("file")
-    if not row_idx or not uploaded:
-        return jsonify({"error": "row_index ve file gerekli"}), 400
-    try:
-        ridx = int(row_idx)
-    except (TypeError, ValueError):
-        return jsonify({"error": "gecersiz row_index"}), 400
-
-    original_name = uploaded.filename or "description-image"
-    ext = os.path.splitext(original_name)[1].lower() or ".jpg"
-    if ext not in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
-        return jsonify({"error": "Sadece JPG, PNG, WEBP veya GIF yuklenebilir"}), 400
-
-    filename = f"desc_row{ridx}_{int(_time.time() * 1000)}{ext}"
-    tmp_path = os.path.join(_UPLOAD_TMP_DIR, filename)
-    uploaded.save(tmp_path)
-    file_size = os.path.getsize(tmp_path)
-    if file_size < 500:
-        try:
-            os.remove(tmp_path)
-        except OSError:
-            pass
-        return jsonify({"error": "Dosya cok kucuk (<500B)"}), 400
-    if file_size > 12 * 1024 * 1024:
-        try:
-            os.remove(tmp_path)
-        except OSError:
-            pass
-        return jsonify({"error": "Dosya 12 MB sinirini asiyor"}), 400
-
-    try:
-        drive_url = drive_manager.upload_image(tmp_path, filename)
-    except Exception as exc:
-        return jsonify({"error": f"Drive yukleme hatasi: {str(exc)[:200]}"}), 500
-    finally:
-        try:
-            os.remove(tmp_path)
-        except OSError:
-            pass
-
-    file_id = _drive_id_from_url(drive_url)
-    return jsonify({
-        "ok": True,
-        "url": drive_url,
-        "file_id": file_id,
-        "preview_url": f"/api/img/{file_id}" if file_id else drive_url,
     })
 
 
