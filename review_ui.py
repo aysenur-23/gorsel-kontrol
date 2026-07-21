@@ -18,6 +18,7 @@ import io
 import json
 import threading
 import webbrowser
+from contextlib import contextmanager
 from urllib.parse import urlparse, parse_qs
 
 from flask import Flask, jsonify, request, send_file, Response, abort
@@ -39,67 +40,112 @@ _UPLOAD_TMP_DIR = os.path.join(config.PROJECT_DIR, "_ui_upload_tmp")
 os.makedirs(_UPLOAD_TMP_DIR, exist_ok=True)
 
 
+_STATE_LOCKS: dict[str, threading.RLock] = {}
+_STATE_LOCKS_GUARD = threading.Lock()
+
+
+def _state_thread_lock(path: str) -> threading.RLock:
+    with _STATE_LOCKS_GUARD:
+        return _STATE_LOCKS.setdefault(path, threading.RLock())
+
+
+@contextmanager
+def _state_file_lock(path: str):
+    """Lock one state file across threads and server processes."""
+    with _state_thread_lock(path):
+        lock_path = path + ".lock"
+        with open(lock_path, "ab") as seed:
+            if os.path.getsize(lock_path) == 0:
+                seed.write(b"\0")
+        lock_file = open(lock_path, "r+b", buffering=0)
+        acquired = False
+        try:
+            if os.name == "nt":
+                import msvcrt
+                import time as _time
+                lock_file.seek(0)
+                deadline = _time.monotonic() + 15
+                while True:
+                    try:
+                        msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+                        break
+                    except OSError:
+                        if _time.monotonic() >= deadline:
+                            raise TimeoutError(f"State lock timeout: {path}")
+                        _time.sleep(0.02)
+            else:
+                import fcntl
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+            acquired = True
+            yield
+        finally:
+            try:
+                if acquired:
+                    lock_file.seek(0)
+                    if os.name == "nt":
+                        import msvcrt
+                        msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+                    else:
+                        import fcntl
+                        fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+            finally:
+                lock_file.close()
+
+
+def _load_json_state(path: str) -> dict:
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _write_json_state_unlocked(path: str, data: dict):
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def _update_json_state(path: str, mutator) -> dict:
+    with _state_file_lock(path):
+        current = _load_json_state(path)
+        updated = mutator(current)
+        if not isinstance(updated, dict):
+            raise TypeError("state mutator must return dict")
+        _write_json_state_unlocked(path, updated)
+        return updated
+
+
 def _load_text_edits() -> dict:
     """row_idx → {"isim": {old,new,ts}, "aciklama": {old,new,ts}}"""
-    if os.path.exists(TEXT_EDITS_FILE):
-        try:
-            with open(TEXT_EDITS_FILE, encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return {}
-    return {}
-
-
-def _save_text_edits(d: dict):
-    tmp = TEXT_EDITS_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, TEXT_EDITS_FILE)
+    return _load_json_state(TEXT_EDITS_FILE)
 
 
 def _load_approvals() -> dict:
-    if os.path.exists(APPROVALS_FILE):
-        try:
-            with open(APPROVALS_FILE, encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return {}
-    return {}
-
-
-def _save_approvals(d: dict):
-    tmp = APPROVALS_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, APPROVALS_FILE)
+    return _load_json_state(APPROVALS_FILE)
 
 
 def _load_actions_log() -> dict:
-    if os.path.exists(ACTIONS_LOG_FILE):
-        try:
-            with open(ACTIONS_LOG_FILE, encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return {}
-    return {}
-
-
-def _save_actions_log(d: dict):
-    tmp = ACTIONS_LOG_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, ACTIONS_LOG_FILE)
+    return _load_json_state(ACTIONS_LOG_FILE)
 
 
 def _append_action(row_idx: str, action: str, **kwargs):
     """Append action to row's history."""
     import time as _time
-    log = _load_actions_log()
     entry = {"action": action, "ts": int(_time.time() * 1000), **kwargs}
-    log.setdefault(str(row_idx), []).append(entry)
-    # Keep last 20 actions per row
-    log[str(row_idx)] = log[str(row_idx)][-20:]
-    _save_actions_log(log)
+
+    def mutate(log: dict) -> dict:
+        log.setdefault(str(row_idx), []).append(entry)
+        log[str(row_idx)] = log[str(row_idx)][-20:]
+        return log
+
+    _update_json_state(ACTIONS_LOG_FILE, mutate)
     return entry
 
 
@@ -117,17 +163,7 @@ def _load_audits() -> tuple[dict, dict]:
 
 
 def _load_decisions() -> dict:
-    if os.path.exists(DECISIONS_FILE):
-        with open(DECISIONS_FILE, encoding="utf-8") as f:
-            return json.load(f)
-    return {}
-
-
-def _save_decisions(d: dict):
-    tmp = DECISIONS_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, DECISIONS_FILE)
+    return _load_json_state(DECISIONS_FILE)
 
 
 def _drive_id_from_url(url: str) -> str | None:
@@ -218,14 +254,16 @@ def api_decision():
     action = data.get("action")  # keep | delete | update
     if action not in ("keep", "delete", "update", None):
         return jsonify({"error": "geçersiz action"}), 400
-    decisions = _load_decisions()
-    if action is None:
-        decisions.pop(row_idx, None)
-    else:
-        decisions[row_idx] = {"action": action}
-        if action == "update":
-            decisions[row_idx]["new_url"] = data.get("new_url", "")
-    _save_decisions(decisions)
+    def mutate(decisions: dict) -> dict:
+        if action is None:
+            decisions.pop(row_idx, None)
+        else:
+            decisions[row_idx] = {"action": action}
+            if action == "update":
+                decisions[row_idx]["new_url"] = data.get("new_url", "")
+        return decisions
+
+    decisions = _update_json_state(DECISIONS_FILE, mutate)
     return jsonify({"ok": True, "total_decisions": len(decisions)})
 
 
@@ -294,9 +332,18 @@ def api_apply():
         wb.save(tmp); wb.close()
         os.replace(tmp, config.EXCEL_PATH)
 
-    # Kararları sıfırla (apply edilenler)
-    remaining = {k: v for k, v in decisions.items() if v.get("action") not in ("delete", "update", "keep")}
-    _save_decisions(remaining)
+    # Yalnızca bu işlemde gördüğümüz kararları kaldır. Bu sırada başka bir
+    # kullanıcının eklediği/değiştirdiği kararlar korunur.
+    def clear_applied(current: dict) -> dict:
+        for key, snapshot in decisions.items():
+            if (
+                snapshot.get("action") in ("delete", "update", "keep")
+                and current.get(key) == snapshot
+            ):
+                current.pop(key, None)
+        return current
+
+    _update_json_state(DECISIONS_FILE, clear_applied)
 
     return jsonify({
         "ok": True,
@@ -683,16 +730,23 @@ def api_row_approve():
     if not row_idx:
         return jsonify({"error": "row_index gerekli"}), 400
     ridx = str(row_idx)
-    approvals = _load_approvals()
-    if approved:
-        approvals[ridx] = {"approved": True, "ts": int(_time.time() * 1000)}
-        _append_action(ridx, "approve")
-    else:
-        approvals.pop(ridx, None)
-        _append_action(ridx, "unapprove")
-    _save_approvals(approvals)
-    return jsonify({"ok": True, "approved": approved,
-                    "total_approved": len(approvals)})
+    timestamp = int(_time.time() * 1000)
+
+    def mutate(approvals: dict) -> dict:
+        if approved:
+            approvals[ridx] = {"approved": True, "ts": timestamp}
+        else:
+            approvals.pop(ridx, None)
+        return approvals
+
+    approvals = _update_json_state(APPROVALS_FILE, mutate)
+    _append_action(ridx, "approve" if approved else "unapprove")
+    return jsonify({
+        "ok": True,
+        "approved": approved,
+        "total_approved": len(approvals),
+        "approved_rows": [int(key) for key in approvals],
+    })
 
 
 @app.route("/api/approvals")
@@ -736,20 +790,25 @@ def api_row_edit_text():
     if value == cur:
         return jsonify({"ok": True, "changed": False, "value": value})
 
-    edits = _load_text_edits()
-    rec = edits.setdefault(str(ridx), {})
-    if field not in rec:
-        rec[field] = {"old": cur, "new": value, "ts": int(_time.time() * 1000)}
-    else:
-        rec[field]["new"] = value
-        rec[field]["ts"] = int(_time.time() * 1000)
-    _save_text_edits(edits)
+    original_value = {"value": cur}
+
+    def mutate(edits: dict) -> dict:
+        rec = edits.setdefault(str(ridx), {})
+        if field not in rec:
+            rec[field] = {"old": cur, "new": value, "ts": int(_time.time() * 1000)}
+        else:
+            rec[field]["new"] = value
+            rec[field]["ts"] = int(_time.time() * 1000)
+        original_value["value"] = rec[field]["old"]
+        return edits
+
+    _update_json_state(TEXT_EDITS_FILE, mutate)
 
     _write_excel_cell(ridx, value, column=_TEXT_FIELDS[field])
     _append_action(ridx, "edit_" + field, old=cur[:200], new=value[:200])
 
     return jsonify({"ok": True, "changed": True, "value": value,
-                    "old": rec[field]["old"]})
+                    "old": original_value["value"]})
 
 
 @app.route("/api/export/approved", methods=["POST", "GET"])

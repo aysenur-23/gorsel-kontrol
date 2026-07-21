@@ -447,6 +447,8 @@ let ROWS = [];
 const PAGE_SIZE = 200;
 let visibleCount = PAGE_SIZE;
 let CHG = { add: 0, del: 0, edit: 0 };  // canlı değişiklik sayaçları
+let APPROVAL_SYNC_IN_FLIGHT = false;
+let APPROVAL_SYNC_TIMER = null;
 
 async function loadAll() {
   // Tam yükleme sadece açılışta (ve manuel yenilemede). Aksiyon sonrası
@@ -460,6 +462,36 @@ async function loadAll() {
   updateStats();
   render();
   seedChangeCounts();  // sunucudan doğru toplam sayaçları çek
+  if (!APPROVAL_SYNC_TIMER) {
+    APPROVAL_SYNC_TIMER = setInterval(syncApprovals, 10000);
+  }
+}
+
+function applyApprovedRows(rowIndexes) {
+  const approvedRows = new Set((rowIndexes || []).map(Number));
+  let changed = false;
+  ROWS.forEach(row => {
+    const next = approvedRows.has(Number(row.row_index));
+    if (row.approved !== next) {
+      row.approved = next;
+      changed = true;
+    }
+  });
+  updateStats();
+  if (changed) render();
+}
+
+async function syncApprovals() {
+  if (APPROVAL_SYNC_IN_FLIGHT || !ROWS.length) return;
+  APPROVAL_SYNC_IN_FLIGHT = true;
+  try {
+    const approvals = await fetch('/api/approvals', {cache: 'no-store'}).then(r => r.json());
+    if (approvals && !approvals.error) applyApprovedRows(Object.keys(approvals));
+  } catch (e) {
+    // Geçici ağ kesintisinde mevcut görünümü koru; sonraki tur tekrar dener.
+  } finally {
+    APPROVAL_SYNC_IN_FLIGHT = false;
+  }
 }
 
 // Sunucudan gerçek değişiklik sayaçlarını al (açılışta ve drawer açılınca).
@@ -1186,8 +1218,11 @@ async function toggleApprove(rowIndex, approved) {
       body: JSON.stringify({row_index: rowIndex, approved})
     }).then(r => r.json());
     if (r.error) { toast('Hata: ' + r.error, true); return; }
-    toast(approved ? '✓ Onaylandı' : 'Onay kaldırıldı');
     applyRowUpdate(rowIndex, { approved, action: approved ? 'approve' : 'unapprove' });
+    if (Array.isArray(r.approved_rows)) applyApprovedRows(r.approved_rows);
+    toast(approved
+      ? `✓ Onaylandı · toplam ${r.total_approved}`
+      : `Onay kaldırıldı · toplam ${r.total_approved}`);
   } catch (e) { toast('Hata: ' + e, true); }
 }
 

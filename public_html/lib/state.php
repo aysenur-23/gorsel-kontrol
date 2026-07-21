@@ -9,10 +9,46 @@ function state_load(string $file): array {
     return is_array($d) ? $d : [];
 }
 
+function state_write_unlocked(string $file, array $data): void {
+    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    if ($json === false) throw new RuntimeException('Durum verisi JSON olarak kodlanamadı');
+
+    $tmp = $file . '.' . getmypid() . '.' . bin2hex(random_bytes(6)) . '.tmp';
+    if (file_put_contents($tmp, $json, LOCK_EX) === false) {
+        throw new RuntimeException('Geçici durum dosyası yazılamadı');
+    }
+    if (!@rename($tmp, $file)) {
+        @unlink($tmp);
+        throw new RuntimeException('Durum dosyası atomik olarak değiştirilemedi');
+    }
+}
+
+/**
+ * Bir JSON durum dosyasını süreçler arası kilit altında atomik günceller.
+ * Callback güncellenmiş diziyi döndürmelidir.
+ */
+function state_update(string $file, callable $mutator): array {
+    $lock = @fopen($file . '.lock', 'c+');
+    if ($lock === false) throw new RuntimeException('Durum kilidi açılamadı');
+    if (!flock($lock, LOCK_EX)) {
+        fclose($lock);
+        throw new RuntimeException('Durum kilidi alınamadı');
+    }
+
+    try {
+        $current = state_load($file);
+        $updated = $mutator($current);
+        if (!is_array($updated)) throw new RuntimeException('Durum güncellemesi dizi döndürmedi');
+        state_write_unlocked($file, $updated);
+        return $updated;
+    } finally {
+        flock($lock, LOCK_UN);
+        fclose($lock);
+    }
+}
+
 function state_save(string $file, array $data): void {
-    $tmp = $file . '.tmp';
-    file_put_contents($tmp, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
-    @rename($tmp, $file);
+    state_update($file, fn(array $current): array => $data);
 }
 
 function now_ms(): int {
@@ -21,13 +57,14 @@ function now_ms(): int {
 
 // Satırın işlem geçmişine kayıt ekle (son 20 tutulur)
 function append_action(int $rowIdx, string $action, array $extra = []): array {
-    $log = state_load(ACTIONS_LOG_FILE);
     $key = (string) $rowIdx;
     $entry = array_merge(['action' => $action, 'ts' => now_ms()], $extra);
-    if (!isset($log[$key]) || !is_array($log[$key])) $log[$key] = [];
-    $log[$key][] = $entry;
-    $log[$key] = array_slice($log[$key], -20);
-    state_save(ACTIONS_LOG_FILE, $log);
+    state_update(ACTIONS_LOG_FILE, function(array $log) use ($key, $entry): array {
+        if (!isset($log[$key]) || !is_array($log[$key])) $log[$key] = [];
+        $log[$key][] = $entry;
+        $log[$key] = array_slice($log[$key], -20);
+        return $log;
+    });
     return $entry;
 }
 

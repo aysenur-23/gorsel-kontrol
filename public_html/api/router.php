@@ -151,13 +151,15 @@ function handle_decision(): void {
     $ri = (string)($d['row_index'] ?? '');
     $action = $d['action'] ?? null;
     if ($action !== null && !in_array($action, ['keep', 'delete', 'update'], true)) json_err('geçersiz action');
-    $dec = state_load(DECISIONS_FILE);
-    if ($action === null) { unset($dec[$ri]); }
-    else {
-        $dec[$ri] = ['action' => $action];
-        if ($action === 'update') $dec[$ri]['new_url'] = $d['new_url'] ?? '';
-    }
-    state_save(DECISIONS_FILE, $dec);
+    $newUrl = $d['new_url'] ?? '';
+    $dec = state_update(DECISIONS_FILE, function(array $dec) use ($ri, $action, $newUrl): array {
+        if ($action === null) { unset($dec[$ri]); }
+        else {
+            $dec[$ri] = ['action' => $action];
+            if ($action === 'update') $dec[$ri]['new_url'] = $newUrl;
+        }
+        return $dec;
+    });
     json_out(['ok' => true, 'total_decisions' => count($dec)]);
 }
 
@@ -166,11 +168,19 @@ function handle_approve(): void {
     $ri = (string)($d['row_index'] ?? '');
     if ($ri === '') json_err('row_index gerekli');
     $approved = !empty($d['approved']);
-    $ap = state_load(APPROVALS_FILE);
-    if ($approved) { $ap[$ri] = ['approved' => true, 'ts' => now_ms()]; append_action((int)$ri, 'approve'); }
-    else { unset($ap[$ri]); append_action((int)$ri, 'unapprove'); }
-    state_save(APPROVALS_FILE, $ap);
-    json_out(['ok' => true, 'approved' => $approved, 'total_approved' => count($ap)]);
+    $ts = now_ms();
+    $ap = state_update(APPROVALS_FILE, function(array $ap) use ($ri, $approved, $ts): array {
+        if ($approved) $ap[$ri] = ['approved' => true, 'ts' => $ts];
+        else unset($ap[$ri]);
+        return $ap;
+    });
+    append_action((int)$ri, $approved ? 'approve' : 'unapprove');
+    json_out([
+        'ok' => true,
+        'approved' => $approved,
+        'total_approved' => count($ap),
+        'approved_rows' => array_map('intval', array_keys($ap)),
+    ]);
 }
 
 function handle_edit_text(): void {
@@ -184,19 +194,24 @@ function handle_edit_text(): void {
     $cur = excel_get_cell($ri, $field);
     if ($value === $cur) json_out(['ok' => true, 'changed' => false, 'value' => $value]);
 
-    $edits = state_load(TEXT_EDITS_FILE);
     $key = (string)$ri;
-    if (!isset($edits[$key])) $edits[$key] = [];
-    if (!isset($edits[$key][$field])) {
-        $edits[$key][$field] = ['old' => $cur, 'new' => $value, 'ts' => now_ms()];
-    } else {
-        $edits[$key][$field]['new'] = $value;
-        $edits[$key][$field]['ts'] = now_ms();
-    }
-    state_save(TEXT_EDITS_FILE, $edits);
+    $originalValue = $cur;
+    $edits = state_update(TEXT_EDITS_FILE, function(array $edits) use (
+        $key, $field, $cur, $value, &$originalValue
+    ): array {
+        if (!isset($edits[$key])) $edits[$key] = [];
+        if (!isset($edits[$key][$field])) {
+            $edits[$key][$field] = ['old' => $cur, 'new' => $value, 'ts' => now_ms()];
+        } else {
+            $edits[$key][$field]['new'] = $value;
+            $edits[$key][$field]['ts'] = now_ms();
+        }
+        $originalValue = $edits[$key][$field]['old'];
+        return $edits;
+    });
     excel_write_cell($ri, $value, $cols[$field]);
     append_action($ri, 'edit_' . $field, ['old' => mb_substr($cur, 0, 200), 'new' => mb_substr($value, 0, 200)]);
-    json_out(['ok' => true, 'changed' => true, 'value' => $value, 'old' => $edits[$key][$field]['old']]);
+    json_out(['ok' => true, 'changed' => true, 'value' => $value, 'old' => $originalValue]);
 }
 
 function handle_image_delete(): void {
