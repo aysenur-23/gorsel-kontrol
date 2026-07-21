@@ -52,7 +52,10 @@ function _excel_parse(): array {
         $rowNum++;
         if ($rowNum < 2) continue; // başlık
         $grup = _s($r, COL_GRUP_ID);
-        if ($grup === '') continue;
+        // Python arayüzüyle aynı şekilde grup ID'si boş satırları da koru.
+        // Her satıra deterministik bir sanal grup vererek toplam satır sayısını
+        // Excel ile eşit tutar ve düzenleme işlemlerini satır bazında mümkün kılar.
+        if ($grup === '') $grup = 'UNGROUPED-ROW-' . $rowNum;
         $out[] = [
             'row_index'      => $rowNum,
             'grup_id'        => $grup,
@@ -121,7 +124,10 @@ function excel_write_cell(int $rowIdx, string $value, int $column): void {
         $writer->save($tmp);
         $spreadsheet->disconnectWorksheets();
         unset($spreadsheet);
-        @rename($tmp, EXCEL_PATH);
+        if (!@rename($tmp, EXCEL_PATH)) {
+            @unlink($tmp);
+            throw new RuntimeException('Excel dosyasi guncellenemedi');
+        }
         // Cache'i SİLME (yeniden 15s parse etme); ilgili satırı yerinde yama.
         _patch_rows_cache($rowIdx, $column, $value);
     } finally {
